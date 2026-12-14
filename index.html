@@ -1,0 +1,2463 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>VokabelMaster – Lernen, Scannen & Teilen</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "system-ui", "-apple-system", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      overflow-x: hidden;
+      max-width: 100%;
+      background-color: #0b1020;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-image:
+        radial-gradient(circle at 12% 6%, rgba(99, 102, 241, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 10%, rgba(34, 211, 238, 0.10), transparent 38%),
+        radial-gradient(circle at 50% 94%, rgba(16, 185, 129, 0.08), transparent 46%);
+      background-attachment: fixed;
+    }
+    .glass {
+      background: rgba(19, 27, 46, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    /* Verhindert ungewolltes iOS-Auto-Zoom bei Eingabefeldern */
+    input, select, textarea {
+      font-size: 16px;
+    }
+    @media (min-width: 768px) {
+      input, select, textarea {
+        font-size: 14px;
+      }
+    }
+    /* 3D-Flip-Karte */
+    .perspective-1200 { perspective: 1200px; }
+    .preserve-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .backface-hidden {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .rotate-y-180 { transform: rotateY(180deg); }
+    .card-text-wrap {
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      hyphens: auto;
+    }
+    /* Bottom-Tab-Bar Safe Area */
+    .bottom-nav-safe {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(11, 16, 32, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.4); border-radius: 9999px; }
+  </style>
+</head>
+<body class="text-slate-100 font-sans min-h-screen flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-100">
+
+  <!-- Toast-Benachrichtigungen -->
+  <div id="toast-container" class="fixed top-16 md:top-auto md:bottom-5 right-3 left-3 md:left-auto md:right-5 z-50 flex flex-col gap-2 md:max-w-sm pointer-events-none"></div>
+
+  <!-- Bestätigungs-Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-6 shadow-2xl border border-indigo-400/25">
+      <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Bestätigung</h3>
+      <p id="confirm-message" class="text-sm text-slate-300 leading-relaxed mb-6"></p>
+      <div class="flex justify-end gap-3">
+        <button type="button" data-action="close-confirm" class="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">Abbrechen</button>
+        <button type="button" id="confirm-ok-btn" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-500/25 transition">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Konto- & Cloud-Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="glass rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-indigo-400/25 max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white">Benutzerkonto</h3>
+          <p id="auth-backend-subtitle" class="text-xs text-slate-400 mt-0.5">Automatische Synchronisation</p>
+        </div>
+        <button type="button" data-action="close-auth" class="w-10 h-10 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition">✕</button>
+      </div>
+
+      <!-- Modal-Tabs -->
+      <div class="grid grid-cols-3 gap-1 bg-slate-950/80 p-1 rounded-xl border border-white/10">
+        <button type="button" id="auth-tab-login" data-action="auth-tab-login" class="min-h-[40px] rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Anmelden</button>
+        <button type="button" id="auth-tab-register" data-action="auth-tab-register" class="min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Registrieren</button>
+        <button type="button" id="auth-tab-info" data-action="auth-tab-info" class="min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Konto-Info</button>
+      </div>
+
+      <!-- Ansicht: Anmelden / Registrieren -->
+      <form id="auth-form" class="space-y-3">
+        <div id="auth-name-wrap" class="hidden">
+          <label for="auth-name" class="block text-xs font-semibold text-slate-400 mb-1">Anzeigename (z. B. Lena M.)</label>
+          <input type="text" id="auth-name" placeholder="Dein Name" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="auth-email" class="block text-xs font-semibold text-slate-400 mb-1">E-Mail-Adresse</label>
+          <input type="email" id="auth-email" required placeholder="name@schule.at" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="auth-password" class="block text-xs font-semibold text-slate-400 mb-1">Passwort (mind. 6 Zeichen)</label>
+          <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <p id="auth-error-msg" class="hidden text-xs text-rose-300 bg-rose-500/15 border border-rose-500/30 rounded-xl px-3 py-2"></p>
+        <button type="submit" id="auth-submit-btn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition">
+          Mit E-Mail anmelden
+        </button>
+        <button type="button" data-action="auth-guest" class="w-full min-h-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-800 text-cyan-300 text-xs font-semibold border border-white/10 transition">
+          ⚡ Als Gast fortfahren
+        </button>
+      </form>
+
+      <!-- Ansicht: Konto-Info -->
+      <div id="auth-info-panel" class="hidden space-y-3">
+        <div class="p-4 rounded-2xl bg-slate-950/80 border border-white/10 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p id="auth-current-name" class="text-sm font-bold text-white truncate">Gast-Konto</p>
+              <p id="auth-current-email" class="text-xs text-slate-400 truncate">Nicht mit E-Mail verknüpft</p>
+            </div>
+            <span id="auth-mode-pill" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">Lokal</span>
+          </div>
+          <p id="auth-current-uid" class="text-[11px] text-slate-500 font-mono break-all"></p>
+        </div>
+
+        <button type="button" id="auth-signout-btn" data-action="auth-signout" class="hidden w-full min-h-[44px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-sm font-semibold transition">
+          Abmelden
+        </button>
+      </div>
+
+      <!-- Klappbare Anleitung für GitHub Pages Cloud-Setup -->
+      <details id="github-setup-details" class="rounded-2xl bg-slate-950/70 border border-white/10 p-3.5 text-xs text-slate-300">
+        <summary class="font-semibold text-cyan-300 cursor-pointer select-none">⚙️ GitHub Pages Cloud-Setup (Firebase)</summary>
+        <div class="mt-2.5 space-y-2 text-slate-400 leading-relaxed">
+          <p>Aktuell nutzt die App bei fehlenden Keys automatisch den <strong>Lokal-Konto-Modus</strong> (alle Profile &amp; Stapel bleiben im Browser gespeichert).</p>
+          <p>Für geräteübergreifende Cloud-Konten auf GitHub Pages öffne die <code class="text-indigo-300">index.html</code> und trage ganz oben im Script deine Firebase-Werte in <code class="text-cyan-300">CUSTOM_FIREBASE_CONFIG</code> ein (Authentication → E-Mail/Passwort &amp; Anonym aktivieren, Firestore anlegen).</p>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Karte Bearbeiten Modal -->
+  <div id="edit-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="glass rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-indigo-400/25 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Karte bearbeiten</h3>
+        <button type="button" data-action="close-edit" class="w-10 h-10 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="edit-front" class="block text-xs font-semibold text-slate-400 mb-1">Englisch (Vorderseite)</label>
+          <input type="text" id="edit-front" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="edit-back" class="block text-xs font-semibold text-slate-400 mb-1">Deutsch (Rückseite)</label>
+          <input type="text" id="edit-back" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="edit-category" class="block text-xs font-semibold text-slate-400 mb-1">Kategorie</label>
+          <input type="text" id="edit-category" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" data-action="close-edit" class="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">Abbrechen</button>
+        <button type="button" data-action="save-edit" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stapel Umbenennen Modal -->
+  <div id="rename-deck-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-6 shadow-2xl border border-indigo-400/25 space-y-4">
+      <h3 class="text-lg font-bold text-white">Stapel umbenennen</h3>
+      <input type="text" id="rename-deck-input" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="flex justify-end gap-3">
+        <button type="button" data-action="close-rename-deck" class="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">Abbrechen</button>
+        <button type="button" data-action="save-rename-deck" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STICKY HEADER (MOBILE KOMPAKT / DESKTOP MIT NAV) ==================== -->
+  <header class="sticky top-0 z-30 glass border-b border-white/10">
+    <div class="max-w-5xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2">
+      <!-- Logo & Titel -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/25 font-extrabold text-slate-950 text-xs shrink-0">
+          VM
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">VokabelMaster</h1>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+              <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="sync-text" class="hidden sm:inline">Lokal</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Pills -->
+      <nav class="hidden md:flex items-center gap-1 bg-slate-950/70 p-1 rounded-2xl border border-white/10">
+        <button type="button" data-tab="flashcards" class="desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition bg-indigo-600 text-white">🗂️ Karten</button>
+        <button type="button" data-tab="quiz" class="desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition text-slate-400 hover:text-white">🎯 Quiz</button>
+        <button type="button" data-tab="ocr" class="desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition text-slate-400 hover:text-white">📷 Scan</button>
+        <button type="button" data-tab="list" class="desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition text-slate-400 hover:text-white">📋 Liste</button>
+        <button type="button" data-tab="decks" class="desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition text-slate-400 hover:text-white">🌐 Stapel</button>
+      </nav>
+
+      <!-- Konto-Avatar-Button -->
+      <button type="button" data-action="open-auth" class="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-xs font-semibold text-indigo-100 flex items-center gap-2 shrink-0 transition">
+        <span id="header-user-avatar" class="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-cyan-400 text-slate-950 text-[11px] font-extrabold flex items-center justify-center">G</span>
+        <span id="header-user-label" class="hidden sm:inline max-w-[100px] truncate">Konto</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== HAUPTINHALT ==================== -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 pt-4 md:pt-7 pb-28 md:pb-10">
+
+    <!-- ==================== TAB 1: KARTEIKARTEN ==================== -->
+    <section id="view-flashcards" class="tab-view space-y-4 md:space-y-5">
+      <!-- Kompaktes 3-Spalten-Statistik-Mini-Grid -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="glass rounded-2xl p-2.5 sm:p-3 text-center">
+          <p class="text-[10px] sm:text-xs text-slate-400 font-medium">Gelernt</p>
+          <p id="stat-learned" class="text-sm sm:text-base font-extrabold text-emerald-400 mt-0.5">0 / 96</p>
+        </div>
+        <div class="glass rounded-2xl p-2.5 sm:p-3 text-center">
+          <p class="text-[10px] sm:text-xs text-slate-400 font-medium">Fällig</p>
+          <p id="stat-due" class="text-sm sm:text-base font-extrabold text-amber-400 mt-0.5">96</p>
+        </div>
+        <div class="glass rounded-2xl p-2.5 sm:p-3 text-center">
+          <p class="text-[10px] sm:text-xs text-slate-400 font-medium">Streak</p>
+          <p class="text-sm sm:text-base font-extrabold text-cyan-300 mt-0.5">🔥 <span id="stat-streak">1</span></p>
+        </div>
+      </div>
+
+      <!-- Filter & Steuerung (Mobile sauber gestapelt, Desktop in Zeilen) -->
+      <div class="glass rounded-2xl p-3 sm:p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <select id="deck-selector" aria-label="Aktiver Stapel" class="w-full min-h-[44px] px-3 rounded-xl bg-slate-950/90 border border-white/10 text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 truncate"></select>
+          <select id="fc-category-select" aria-label="Kategorie wählen" class="w-full min-h-[44px] px-3 rounded-xl bg-slate-950/90 border border-white/10 text-slate-200 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 truncate"></select>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-950/75 p-1 rounded-xl border border-white/5">
+          <button type="button" data-action="fc-filter-all" id="fc-status-all" class="min-h-[38px] rounded-lg text-xs font-semibold bg-indigo-600 text-white transition">Alle (<span id="fc-count-all">96</span>)</button>
+          <button type="button" data-action="fc-filter-due" id="fc-status-due" class="min-h-[38px] rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Fällig (<span id="fc-count-due">96</span>)</button>
+          <button type="button" data-action="fc-filter-hard" id="fc-status-hard" class="min-h-[38px] rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Schwer (<span id="fc-count-hard">0</span>)</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button type="button" data-action="fc-direction" class="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <span class="text-cyan-400">⇄</span> <span id="fc-dir-label">EN → DE</span>
+            </button>
+            <button type="button" data-action="fc-shuffle" class="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <span>🔀</span> <span>Mischen</span>
+            </button>
+          </div>
+          <span id="fc-progress-label" class="text-xs font-bold text-slate-300 shrink-0">1 / 96</span>
+        </div>
+
+        <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+          <div id="fc-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-300" style="width: 1%;"></div>
+        </div>
+      </div>
+
+      <!-- 3D-Flip-Karte mit Touch-Swipe -->
+      <div id="fc-stage" class="max-w-2xl mx-auto space-y-4">
+        <div id="fc-flip-trigger" class="perspective-1200 cursor-pointer select-none touch-pan-y">
+          <div id="fc-card-inner" class="relative w-full min-h-[260px] md:min-h-[320px] preserve-3d">
+            <!-- Vorderseite -->
+            <div class="absolute inset-0 backface-hidden glass rounded-3xl p-5 sm:p-8 flex flex-col justify-between shadow-2xl border border-indigo-400/20">
+              <div class="flex items-center justify-between gap-2">
+                <span id="fc-front-cat" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 truncate max-w-[65%]">Brand loyalty</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="fc-interval-badge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300">Neu</span>
+                  <button type="button" data-action="speak-front" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-indigo-600 text-slate-100 flex items-center justify-center border border-white/10 transition" title="Vorlesen">🔊</button>
+                </div>
+              </div>
+
+              <div class="my-auto text-center py-4 px-1">
+                <span id="fc-front-lang" class="text-[10px] uppercase tracking-widest font-bold text-slate-400 block mb-2.5">ENGLISCH</span>
+                <p id="fc-front-text" class="card-text-wrap text-xl sm:text-2xl md:text-3xl font-bold text-white leading-snug"></p>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-400 pt-3 border-t border-white/5">
+                <span class="md:hidden">Tippen: drehen • Wischen: weiter</span>
+                <span class="hidden md:inline">Klick / <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">Leertaste</kbd> • <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">S</kbd> Vorlesen</span>
+                <span class="text-cyan-400 font-semibold">Umdrehen ↻</span>
+              </div>
+            </div>
+
+            <!-- Rückseite -->
+            <div class="absolute inset-0 backface-hidden rotate-y-180 rounded-3xl p-5 sm:p-8 flex flex-col justify-between bg-gradient-to-br from-[#141e38] via-[#172244] to-[#0f1d32] border border-cyan-400/35 shadow-2xl">
+              <div class="flex items-center justify-between gap-2">
+                <span id="fc-back-cat" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 truncate max-w-[65%]">Brand loyalty</span>
+                <button type="button" data-action="speak-back" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-cyan-600 text-slate-100 flex items-center justify-center border border-white/10 shrink-0 transition" title="Vorlesen">🔊</button>
+              </div>
+
+              <div class="my-auto text-center py-4 px-1">
+                <span id="fc-back-lang" class="text-[10px] uppercase tracking-widest font-bold text-cyan-400 block mb-2.5">DEUTSCH</span>
+                <p id="fc-back-text" class="card-text-wrap text-lg sm:text-xl md:text-2xl font-bold text-emerald-50 leading-snug"></p>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-400 pt-3 border-t border-white/5">
+                <span>Wie gut wusstest du es?</span>
+                <span class="text-emerald-400 font-semibold">Unten bewerten ↓</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bewertungsbuttons: 2x2-Grid am Smartphone, 4 Spalten am PC -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <button type="button" data-rating="again" class="min-h-[54px] px-3 py-2 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 flex flex-col items-center justify-center transition">
+            <span class="text-xs font-bold">Nochmal <span class="hidden md:inline opacity-70">[1]</span></span>
+            <span class="text-[10px] opacity-80">Sofort</span>
+          </button>
+          <button type="button" data-rating="hard" class="min-h-[54px] px-3 py-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 flex flex-col items-center justify-center transition">
+            <span class="text-xs font-bold">Schwer <span class="hidden md:inline opacity-70">[2]</span></span>
+            <span class="text-[10px] opacity-80">12 Std.</span>
+          </button>
+          <button type="button" data-rating="good" class="min-h-[54px] px-3 py-2 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 flex flex-col items-center justify-center transition">
+            <span class="text-xs font-bold">Gut <span class="hidden md:inline opacity-70">[3]</span></span>
+            <span class="text-[10px] opacity-80">3 Tage</span>
+          </button>
+          <button type="button" data-rating="easy" class="min-h-[54px] px-3 py-2 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 flex flex-col items-center justify-center transition">
+            <span class="text-xs font-bold">Leicht <span class="hidden md:inline opacity-70">[4]</span></span>
+            <span class="text-[10px] opacity-80">7 Tage</span>
+          </button>
+        </div>
+
+        <!-- Vor / Zurück Navigation -->
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" data-action="fc-prev" class="flex-1 min-h-[44px] rounded-2xl glass hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">← Zurück</button>
+          <button type="button" data-action="fc-flip" class="flex-1 min-h-[44px] rounded-2xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-400/30 text-indigo-200 text-xs font-semibold transition">↻ Umdrehen</button>
+          <button type="button" data-action="fc-next" class="flex-1 min-h-[44px] rounded-2xl glass hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">Weiter →</button>
+        </div>
+      </div>
+
+      <!-- Leer-Zustand -->
+      <div id="fc-empty" class="hidden max-w-md mx-auto text-center glass rounded-3xl p-8">
+        <div class="text-4xl mb-3">🏆</div>
+        <h3 class="text-base font-bold text-white mb-1">Alles erledigt!</h3>
+        <p class="text-xs text-slate-400 mb-5">In diesem Filter sind aktuell keine offenen Karten mehr.</p>
+        <button type="button" data-action="fc-reset-filters" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Alle Karten anzeigen</button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: QUIZ ==================== -->
+    <section id="view-quiz" class="tab-view hidden max-w-2xl mx-auto space-y-4">
+      <div class="glass rounded-2xl p-3 sm:p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-950/75 p-1 rounded-xl border border-white/5">
+          <button type="button" data-action="quiz-mode-mc" id="quiz-btn-mc" class="min-h-[40px] rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Multiple Choice</button>
+          <button type="button" data-action="quiz-mode-type" id="quiz-btn-type" class="min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Schreib-Test</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <select id="quiz-category-select" aria-label="Quiz-Kategorie" class="sm:col-span-2 min-h-[44px] px-3 rounded-xl bg-slate-950/90 border border-white/10 text-slate-200 truncate"></select>
+          <select id="quiz-length-select" aria-label="Rundenlänge" class="min-h-[44px] px-3 rounded-xl bg-slate-950/90 border border-white/10 text-slate-200">
+            <option value="10">10 Fragen</option>
+            <option value="20">20 Fragen</option>
+            <option value="ALL">Alle Karten</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" data-action="quiz-direction" class="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-slate-200 transition">
+            ⇄ <span id="quiz-dir-label">EN → DE</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <span id="quiz-round-progress" class="text-xs font-semibold text-slate-400">Frage 1 / 10</span>
+            <span class="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+              ✓ <span id="quiz-score">0</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aktive Quiz-Karte -->
+      <div id="quiz-active-box" class="glass rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="quiz-cat-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 truncate max-w-[75%]">Brand loyalty</span>
+          <button type="button" data-action="quiz-speak" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-100 flex items-center justify-center border border-white/10 shrink-0 transition" title="Vorlesen">🔊</button>
+        </div>
+
+        <div>
+          <p class="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">Übersetze diesen Ausdruck:</p>
+          <h2 id="quiz-question" class="card-text-wrap text-lg sm:text-2xl font-bold text-white leading-snug"></h2>
+        </div>
+
+        <div id="quiz-mc-container" class="grid grid-cols-1 gap-2.5"></div>
+
+        <div id="quiz-type-container" class="hidden space-y-3">
+          <div class="flex gap-2">
+            <input type="text" id="quiz-type-input" placeholder="Übersetzung eintippen..." class="flex-1 min-w-0 min-h-[46px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" data-action="quiz-hint" class="min-h-[46px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-white/10 shrink-0 transition">💡 Tipp</button>
+          </div>
+          <p id="quiz-type-hint-text" class="hidden text-xs text-cyan-300 font-mono bg-cyan-500/10 px-3 py-2 rounded-xl border border-cyan-500/20"></p>
+          <button type="button" data-action="quiz-check" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition">Antwort prüfen</button>
+        </div>
+
+        <div id="quiz-feedback" class="hidden rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p id="quiz-feedback-title" class="text-sm font-bold"></p>
+            <p id="quiz-feedback-detail" class="text-xs mt-1 opacity-90 card-text-wrap"></p>
+          </div>
+          <button type="button" data-action="quiz-next" class="min-h-[44px] px-5 rounded-xl bg-white text-slate-950 hover:bg-slate-200 text-xs font-bold shrink-0 transition">Weiter →</button>
+        </div>
+      </div>
+
+      <!-- Runden-Auswertung -->
+      <div id="quiz-summary-box" class="hidden glass rounded-3xl p-6 sm:p-8 text-center space-y-4">
+        <div class="text-4xl">🎯</div>
+        <h3 class="text-xl font-extrabold text-white">Quiz-Runde beendet!</h3>
+        <p id="quiz-summary-text" class="text-sm text-slate-300"></p>
+        <div class="flex flex-col sm:flex-row justify-center gap-2.5 pt-2">
+          <button type="button" id="quiz-summary-retry-wrong" data-action="quiz-retry-wrong" class="hidden min-h-[46px] px-5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 text-xs font-bold transition">↻ Nur Fehler wiederholen</button>
+          <button type="button" data-action="quiz-restart" class="min-h-[46px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Neue Runde starten</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FOTO-SCANNER (OCR) & IMPORT ==================== -->
+    <section id="view-ocr" class="tab-view hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Linke Spalte: Kamera / Galerie + Schnellimport -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="glass rounded-3xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">📷 Buchseite scannen</h2>
+              <select id="ocr-lang-select" aria-label="OCR-Sprache" class="min-h-[38px] px-2.5 rounded-xl bg-slate-950 border border-white/10 text-xs font-semibold text-cyan-300">
+                <option value="eng">OCR: Englisch</option>
+                <option value="deu">OCR: Deutsch</option>
+              </select>
+            </div>
+
+            <!-- Zwei klare Buttons für Handy & PC -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" data-action="ocr-trigger-camera" class="min-h-[54px] px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-lg shadow-indigo-500/20 transition">
+                <span class="text-lg">📸</span>
+                <span>Foto aufnehmen</span>
+              </button>
+              <button type="button" data-action="ocr-trigger-gallery" class="min-h-[54px] px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/10 text-xs font-bold flex flex-col items-center justify-center gap-1 transition">
+                <span class="text-lg">🖼️</span>
+                <span>Bild wählen</span>
+              </button>
+            </div>
+
+            <input type="file" id="ocr-camera-input" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="ocr-gallery-input" accept="image/*" class="hidden" />
+
+            <!-- Drag & Drop Fläche (am PC besonders praktisch) -->
+            <div id="ocr-dropzone" class="hidden sm:block border-2 border-dashed border-slate-700 hover:border-cyan-400 bg-slate-950/50 rounded-2xl p-4 text-center cursor-pointer transition">
+              <p class="text-xs text-slate-400">Oder Bild einfach hierher ziehen (JPG, PNG, WebP)</p>
+            </div>
+
+            <!-- Bildvorschau & Start -->
+            <div id="ocr-preview-box" class="hidden space-y-3">
+              <div class="rounded-2xl overflow-hidden border border-white/10 bg-slate-950 max-h-52 flex items-center justify-center">
+                <img id="ocr-preview-img" alt="Vorschau der Buchseite" class="max-h-52 w-auto object-contain" />
+              </div>
+              <label class="flex items-center gap-2 text-xs text-cyan-300 cursor-pointer">
+                <input type="checkbox" id="ocr-auto-translate-check" checked class="w-4 h-4 rounded bg-slate-800 border-slate-600 text-indigo-500" />
+                <span>Nach dem Scan automatisch übersetzen 🌐</span>
+              </label>
+              <button type="button" id="ocr-start-btn" data-action="ocr-run" class="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-bold shadow-lg shadow-indigo-500/25 transition">
+                🔍 Text erkennen &amp; übersetzen
+              </button>
+            </div>
+
+            <!-- OCR-Fortschritt -->
+            <div id="ocr-status-box" class="hidden space-y-2 bg-slate-950/85 p-3.5 rounded-2xl border border-white/10">
+              <div class="flex justify-between text-xs font-semibold">
+                <span id="ocr-status-text" class="text-cyan-300">Lade OCR-Engine…</span>
+                <span id="ocr-status-pct" class="text-slate-400">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="ocr-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-200" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Text-Schnellimport -->
+          <div class="glass rounded-3xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm font-bold text-white">📋 Text-Schnellimport</h3>
+            <p class="text-xs text-slate-400">Füge Vokabeln ein (getrennt mit <code class="text-cyan-300">-</code>, <code class="text-cyan-300">:</code>, <code class="text-cyan-300">;</code>, <code class="text-cyan-300">|</code> oder nur englische Zeilen):</p>
+            <textarea id="raw-text-import" rows="4" placeholder="to boost sales - den Umsatz steigern&#10;brand awareness" class="w-full p-3 rounded-2xl bg-slate-950/90 border border-slate-700 text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            <button type="button" data-action="ocr-parse-text" class="w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-white/10 transition">
+              In Liste übernehmen &amp; übersetzen →
+            </button>
+          </div>
+        </div>
+
+        <!-- Rechte Spalte: Editierbare Ergebnisliste -->
+        <div class="lg:col-span-7 glass rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <h2 class="text-base font-bold text-white">Erkannte Vokabeln</h2>
+                <p class="text-xs text-slate-400">Prüfen, übersetzen &amp; in einen Stapel speichern</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="ocr-translate-dir" aria-label="Übersetzungsrichtung" class="min-h-[40px] px-2.5 rounded-xl bg-slate-950 border border-white/10 text-xs font-semibold text-cyan-300">
+                  <option value="en|de">EN → DE</option>
+                  <option value="de|en">DE → EN</option>
+                </select>
+                <button type="button" id="ocr-translate-all-btn" data-action="ocr-translate-all" class="min-h-[40px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition">🌐 Alle</button>
+                <button type="button" data-action="ocr-add-row" class="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-white/10 transition">+ Zeile</button>
+              </div>
+            </div>
+
+            <!-- Übersetzungs-Fortschritt -->
+            <div id="ocr-translate-progress-box" class="hidden bg-indigo-950/60 border border-indigo-500/30 rounded-2xl p-3 space-y-1.5">
+              <div class="flex justify-between text-xs font-semibold">
+                <span id="ocr-translate-status-text" class="text-cyan-300">Übersetze…</span>
+                <span id="ocr-translate-status-pct" class="text-slate-300">0 / 0</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                <div id="ocr-translate-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-200" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="ocr-rows-container" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-0.5">
+              <div class="ocr-placeholder text-center py-10 text-slate-500 text-xs">
+                Noch keine Zeilen vorhanden. Fotografiere eine Buchseite oder nutze den Text-Schnellimport.
+              </div>
+            </div>
+          </div>
+
+          <!-- Zielstapel & Speichern -->
+          <div class="pt-3 border-t border-white/10 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select id="ocr-target-deck" aria-label="Zielstapel" class="min-h-[44px] px-3 rounded-xl bg-slate-950 border border-white/10 text-slate-200 truncate"></select>
+              <input type="text" id="ocr-default-cat" placeholder="Kategorie (z. B. Unit 2)" class="min-h-[44px] px-3 rounded-xl bg-slate-950 border border-white/10 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" data-action="ocr-clear" class="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Leeren</button>
+              <button type="button" data-action="ocr-save-all" class="flex-1 sm:flex-none min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 transition">✓ Alle in Stapel speichern</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: KARTENLISTE & EDITOR ==================== -->
+    <section id="view-list" class="tab-view hidden space-y-4">
+      <div class="glass rounded-3xl p-4 sm:p-5 space-y-3">
+        <h2 class="text-sm font-bold text-white">➕ Neue Karteikarte hinzufügen</h2>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <input type="text" id="new-card-front" placeholder="Englisch (z. B. to boost sales)" class="md:col-span-4 min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <div class="md:col-span-4 flex gap-1.5">
+            <input type="text" id="new-card-back" placeholder="Deutsch (oder 🌐)" class="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" data-action="translate-new-card" class="w-11 min-h-[44px] rounded-xl bg-slate-800 hover:bg-indigo-600 text-cyan-300 hover:text-white border border-white/10 shrink-0 transition" title="Automatisch übersetzen">🌐</button>
+          </div>
+          <input type="text" id="new-card-cat" placeholder="Kategorie" class="md:col-span-2 min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" data-action="add-single-card" class="md:col-span-2 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Hinzufügen</button>
+        </div>
+      </div>
+
+      <div class="glass rounded-3xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white">Kartenliste (<span id="list-total-count">96</span>)</h2>
+          <button type="button" data-action="reset-progress" class="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border border-white/10 text-xs font-semibold transition">↺ Fortschritt zurücksetzen</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input type="text" id="list-search-input" placeholder="Vokabeln durchsuchen..." class="min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <select id="list-category-select" aria-label="Liste filtern" class="min-h-[44px] px-3 rounded-xl bg-slate-950/90 border border-slate-700 text-slate-200 truncate"></select>
+        </div>
+
+        <!-- Mobile-freundliche gestapelte Kartenliste -->
+        <div id="card-list-container" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: STAPEL & COMMUNITY ==================== -->
+    <section id="view-decks" class="tab-view hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Eigene Stapel -->
+        <div class="lg:col-span-6 glass rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold text-white">📚 Eigene Stapel</h2>
+            <button type="button" data-action="restore-unit1" class="min-h-[36px] px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">↺ Unit 1 (96)</button>
+          </div>
+
+          <div class="flex gap-2">
+            <input type="text" id="new-deck-name" placeholder="Neuer Stapel (z. B. Unit 2)" class="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" data-action="create-deck" class="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shrink-0 transition">+ Neu</button>
+          </div>
+
+          <div id="decks-overview-list" class="space-y-2.5"></div>
+
+          <!-- JSON Backup -->
+          <div class="pt-4 border-t border-white/10 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">JSON-Backup</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-action="export-json" class="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-white/10 transition">⬇ Exportieren</button>
+              <button type="button" data-action="trigger-import-file" class="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-white/10 transition">⬆ Importieren</button>
+              <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Community- & Klassen-Stapel -->
+        <div class="lg:col-span-6 glass rounded-3xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-white">🌐 Community- &amp; Klassen-Stapel</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Kopiere geteilte Stapel mit einem Klick in dein eigenes Konto.</p>
+          </div>
+          <input type="text" id="community-search-input" placeholder="Geteilte Stapel suchen..." class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-950/90 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <div id="community-decks-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM-TAB-BAR (< 768px) ==================== -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-white/10 bottom-nav-safe px-1 pt-1.5">
+    <div class="grid grid-cols-5 gap-1 max-w-md mx-auto">
+      <button type="button" data-tab="flashcards" class="mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-indigo-400 bg-indigo-500/15 transition">
+        <span class="text-lg leading-none">🗂️</span>
+        <span class="text-[10px] font-bold">Karten</span>
+      </button>
+      <button type="button" data-tab="quiz" class="mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 transition">
+        <span class="text-lg leading-none">🎯</span>
+        <span class="text-[10px] font-semibold">Quiz</span>
+      </button>
+      <button type="button" data-tab="ocr" class="mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 transition">
+        <span class="text-lg leading-none">📷</span>
+        <span class="text-[10px] font-semibold">Scan</span>
+      </button>
+      <button type="button" data-tab="list" class="mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 transition">
+        <span class="text-lg leading-none">📋</span>
+        <span class="text-[10px] font-semibold">Liste</span>
+      </button>
+      <button type="button" data-tab="decks" class="mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 transition">
+        <span class="text-lg leading-none">🌐</span>
+        <span class="text-[10px] font-semibold">Stapel</span>
+      </button>
+    </div>
+  </nav>
+
+  <script type="module">
+    // =========================================================================
+    // GITHUB PAGES CLOUD-KONFIGURATION (OPTIONAL)
+    // Trage hier deine Firebase-Web-App-Daten ein, um echte Cloud-Konten &
+    // geräteübergreifenden Sync auf GitHub Pages zu aktivieren.
+    // Bleibt apiKey leer, arbeitet die App nahtlos im Lokal-Konto-Modus.
+    // =========================================================================
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      updateProfile
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+      addDoc
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. ALLE 96 VOKABELN & REDEWENDUNGEN AUS UNIT 1
+    // =========================================================================
+    const UNIT_1_RAW = [
+      // Brand loyalty (14)
+      ["to fuel a massive change", "einen gewaltigen Wandel vorantreiben / anheizen", "Brand loyalty"],
+      ["to offer warranties", "Garantien anbieten", "Brand loyalty"],
+      ["to have an unlimited returns policy", "ein unbegrenztes Rückgaberecht haben", "Brand loyalty"],
+      ["to have/face a recession", "eine Rezession erleben / vor einer Rezession stehen", "Brand loyalty"],
+      ["to verify something", "etwas überprüfen / verifizieren", "Brand loyalty"],
+      ["to strongly rely on product reviews", "sich stark auf Produktbewertungen verlassen", "Brand loyalty"],
+      ["to ban photo retouching", "das Retuschieren von Fotos verbieten", "Brand loyalty"],
+      ["to be resistant to something", "gegen etwas resistent / widerstandsfähig sein", "Brand loyalty"],
+      ["to be fickle", "wankelmütig / unbeständig sein", "Brand loyalty"],
+      ["to be driven by the influencer community", "von der Influencer-Community getrieben werden", "Brand loyalty"],
+      ["to be remedied by fast fashion", "durch Fast Fashion behoben / ausgeglichen werden", "Brand loyalty"],
+      ["to be thrifty", "sparsam sein", "Brand loyalty"],
+      ["to be frowned upon", "missbilligt werden / verpönt sein", "Brand loyalty"],
+      ["young people's shopping behaviour is alien to some consumers", "das Einkaufsverhalten junger Menschen ist manchen Konsumenten fremd", "Brand loyalty"],
+
+      // Bonfire of the brands (12)
+      ["beyond all reason", "jenseits aller Vernunft / völlig unvernünftig", "Bonfire of the brands"],
+      ["to be gullible", "leichtgläubig / naiv sein", "Bonfire of the brands"],
+      ["to top up one's self-esteem", "sein Selbstwertgefühl aufpolieren / stärken", "Bonfire of the brands"],
+      ["to free oneself from a materialistic mindset", "sich von einer materialistischen Denkweise befreien", "Bonfire of the brands"],
+      ["to donate the branded goods", "die Markenwaren spenden", "Bonfire of the brands"],
+      ["to give away all of one's possessions", "all seine Besitztümer verschenken", "Bonfire of the brands"],
+      ["to buy things based on necessity", "Dinge nach Bedarf / Notwendigkeit kaufen", "Bonfire of the brands"],
+      ["to make snap judgements about someone", "vorschnelle Urteile über jemanden fällen", "Bonfire of the brands"],
+      ["to respond to consumer aspirations", "auf die Wünsche der Konsumenten eingehen", "Bonfire of the brands"],
+      ["to opt for ethical brands", "sich für ethische Marken entscheiden", "Bonfire of the brands"],
+      ["to become more transparent", "transparenter werden", "Bonfire of the brands"],
+      ["to be more personalised and individualised", "stärker personalisiert und individualisiert sein", "Bonfire of the brands"],
+
+      // The impact of brands on young consumers (14)
+      ["to represent the consumers' perceptions and feelings about a product or service", "die Wahrnehmungen und Gefühle der Konsumenten gegenüber einem Produkt oder einer Dienstleistung widerspiegeln", "The impact of brands on young consumers"],
+      ["to show consistency in product quality", "Beständigkeit in der Produktqualität zeigen", "The impact of brands on young consumers"],
+      ["to rely on prior experiences or public word-of-mouth", "sich auf frühere Erfahrungen oder öffentliche Mundpropaganda verlassen", "The impact of brands on young consumers"],
+      ["to be familiar with a brand", "mit einer Marke vertraut sein", "The impact of brands on young consumers"],
+      ["to identify with a brand and what it stands for", "sich mit einer Marke und dem, wofür sie steht, identifizieren", "The impact of brands on young consumers"],
+      ["to provide someone with a sense of familiarity and safety", "jemandem ein Gefühl von Vertrautheit und Sicherheit vermitteln", "The impact of brands on young consumers"],
+      ["to misrepresent the benefits of a product", "die Vorteile eines Produkts falsch darstellen", "The impact of brands on young consumers"],
+      ["to create massive demand for unnecessary things", "eine riesige Nachfrage nach unnötigen Dingen schaffen", "The impact of brands on young consumers"],
+      ["to lead to feelings of social injustice and jealousy", "zu Gefühlen sozialer Ungerechtigkeit und Neid führen", "The impact of brands on young consumers"],
+      ["to increase the cost of a product", "die Kosten eines Produkts erhöhen", "The impact of brands on young consumers"],
+      ["to harness the power of brands to inspire positive social change", "die Macht von Marken nutzen, um positiven sozialen Wandel anzustoßen", "The impact of brands on young consumers"],
+      ["to mobilise consumer choice for more sustainable consumption", "Kaufentscheidungen für nachhaltigeren Konsum mobilisieren", "The impact of brands on young consumers"],
+      ["to turn social and environmental needs into market opportunities", "soziale und ökologische Bedürfnisse in Marktchancen verwandeln", "The impact of brands on young consumers"],
+      ["to take a stand on social issues", "zu gesellschaftlichen Themen Stellung beziehen", "The impact of brands on young consumers"],
+
+      // Marketing terms (12)
+      ["AIDA formula", "AIDA-Formel (Attention, Interest, Desire, Action)", "Marketing terms"],
+      ["distribution", "Vertrieb / Distribution", "Marketing terms"],
+      ["end user", "Endverbraucher / Endnutzer", "Marketing terms"],
+      ["image", "Image / Ansehen", "Marketing terms"],
+      ["label", "Etikett / Markenlabel", "Marketing terms"],
+      ["launch", "Markteinführung / Launch", "Marketing terms"],
+      ["market research", "Marktforschung", "Marketing terms"],
+      ["point(s) of sale", "Verkaufsort(e) / Verkaufsstelle(n)", "Marketing terms"],
+      ["public relations", "Öffentlichkeitsarbeit (PR)", "Marketing terms"],
+      ["sponsor", "Sponsor / Förderer", "Marketing terms"],
+      ["total product", "Gesamtprodukt", "Marketing terms"],
+      ["trademark", "Markenzeichen / eingetragene Marke", "Marketing terms"],
+
+      // Market your image (29)
+      ["to collaborate with a brand", "mit einer Marke zusammenarbeiten", "Market your image"],
+      ["to reach out to someone", "auf jemanden zugehen / Kontakt zu jemandem aufnehmen", "Market your image"],
+      ["to take the initiative", "die Initiative ergreifen", "Market your image"],
+      ["to do something long-term", "etwas langfristig tun", "Market your image"],
+      ["to share parts of one's life with one's following", "Teile seines Lebens mit seinen Followern teilen", "Market your image"],
+      ["to persuade someone", "jemanden überzeugen / überreden", "Market your image"],
+      ["to go viral", "viral gehen / sich rasend schnell verbreiten", "Market your image"],
+      ["to edit a photo", "ein Foto bearbeiten", "Market your image"],
+      ["to promote faulty products", "fehlerhafte Produkte bewerben", "Market your image"],
+      ["to have a sustained/profitable career as an influencer", "eine nachhaltige/profitable Karriere als Influencer haben", "Market your image"],
+      ["to be an entrepreneur", "ein Unternehmer / eine Unternehmerin sein", "Market your image"],
+      ["to build one's reputation", "sich einen Ruf aufbauen", "Market your image"],
+      ["to market oneself as an individual", "sich als Einzelperson vermarkten", "Market your image"],
+      ["to create an image of oneself for the outside world", "ein Bild von sich selbst für die Außenwelt schaffen", "Market your image"],
+      ["to sell one's expertise, experience and personality", "sein Fachwissen, seine Erfahrung und seine Persönlichkeit verkaufen", "Market your image"],
+      ["to be one's own brand", "seine eigene Marke sein", "Market your image"],
+      ["to enhance one's career chances", "seine Karrierechancen verbessern", "Market your image"],
+      ["to create a uniform public image that demonstrates one's values and overall reputation", "ein einheitliches öffentliches Image schaffen, das die eigenen Werte und den Gesamtruf zeigt", "Market your image"],
+      ["to find one's true strengths", "seine wahren Stärken finden", "Market your image"],
+      ["to outsmart and outlast the competition", "die Konkurrenz überlisten und überdauern", "Market your image"],
+      ["to gain more clarity and direction in one's career", "mehr Klarheit und Orientierung in der Karriere gewinnen", "Market your image"],
+      ["to improve one's leadership skills", "seine Führungsqualitäten verbessern", "Market your image"],
+      ["to increase one's chances of success", "seine Erfolgschancen erhöhen", "Market your image"],
+      ["to build up trust among one's customers", "Vertrauen bei seinen Kunden aufbauen", "Market your image"],
+      ["to attract ideal opportunities", "ideale Gelegenheiten anziehen", "Market your image"],
+      ["to lose credibility", "an Glaubwürdigkeit verlieren", "Market your image"],
+      ["to attract negative publicity", "negative Aufmerksamkeit / Schlagzeilen auf sich ziehen", "Market your image"],
+      ["to become more of a brand than a person", "mehr zu einer Marke als zu einer Person werden", "Market your image"],
+      ["to oversell oneself", "sich übertrieben anpreisen / zu dick auftragen", "Market your image"],
+
+      // Small Talk: Getting started (5)
+      ["Do you mind if I join you?", "Haben Sie etwas dagegen, wenn ich mich dazusetze?", "Small Talk: Getting started"],
+      ["Excuse me, but have you been here before?", "Entschuldigung, waren Sie schon einmal hier?", "Small Talk: Getting started"],
+      ["Forgive me if I'm mistaken, but weren't you at the meeting earlier?", "Verzeihen Sie, falls ich mich irre, aber waren Sie vorhin nicht bei der Besprechung?", "Small Talk: Getting started"],
+      ["Hi. I'm ... from ... and you are ...?", "Hallo. Ich bin ... aus ... und Sie sind ...?", "Small Talk: Getting started"],
+      ["Hello. My name's ..., pleased to meet you.", "Hallo. Mein Name ist ..., freut mich, Sie kennenzulernen.", "Small Talk: Getting started"],
+
+      // Small Talk: Keeping the conversation going (5)
+      ["So, where exactly are you from, ...?", "Also, wo genau kommen Sie her, ...?", "Small Talk: Keeping the conversation going"],
+      ["Tell me, ..., what do you do?", "Sagen Sie mal, ..., was machen Sie beruflich?", "Small Talk: Keeping the conversation going"],
+      ["You're a/an ..., right? What does that involve exactly?", "Sie sind ..., richtig? Was beinhaltet das genau?", "Small Talk: Keeping the conversation going"],
+      ["And what brings you to ...? If you don't mind me asking.", "Und was führt Sie nach ...? Wenn ich fragen darf.", "Small Talk: Keeping the conversation going"],
+      ["Do you come here often?", "Kommen Sie öfter hierher?", "Small Talk: Keeping the conversation going"],
+
+      // Small Talk: Finishing the conversation (5)
+      ["Well, it was nice talking to you. Perhaps we'll bump into each other later.", "Es war nett, mit Ihnen zu sprechen. Vielleicht laufen wir uns später noch über den Weg.", "Small Talk: Finishing the conversation"],
+      ["I'd better get back to my colleagues now. See you later.", "Ich sollte jetzt besser zu meinen Kollegen zurückkehren. Bis später.", "Small Talk: Finishing the conversation"],
+      ["Sorry, but I'm going to have to make a move now. I hope you enjoy the rest of the conference!", "Tut mir leid, aber ich muss mich jetzt auf den Weg machen. Ich hoffe, Sie genießen den Rest der Konferenz!", "Small Talk: Finishing the conversation"],
+      ["It's been a pleasure talking to you. Hope to see you again sometime!", "Es war mir ein Vergnügen, mit Ihnen zu sprechen. Ich hoffe, wir sehen uns mal wieder!", "Small Talk: Finishing the conversation"],
+      ["Right then, I'd better be off now. Bye!", "Also dann, ich mache mich jetzt besser auf den Weg. Tschüss!", "Small Talk: Finishing the conversation"]
+    ];
+
+    function buildUnit1Deck() {
+      return {
+        id: "unit_1_full",
+        name: "Unit 1: Brands, Marketing & Small Talk",
+        updatedAt: Date.now(),
+        cards: UNIT_1_RAW.map((item, idx) => ({
+          id: "u1_" + (idx + 1),
+          front: item[0],
+          back: item[1],
+          category: item[2],
+          status: "new",
+          interval: 0,
+          ease: 2.5,
+          reps: 0,
+          dueDate: 0
+        }))
+      };
+    }
+
+    // =========================================================================
+    // 2. DUAL-BACKEND: FIREBASE CLOUD ODER LOKAL-KONTO-MODUS
+    // =========================================================================
+    const appId = typeof __app_id !== "undefined" ? __app_id : "vokabelmaster-gh-pages";
+    const LOCAL_ACCOUNTS_KEY = "vm_local_accounts_v2";
+    const LOCAL_SESSION_KEY = "vm_local_session_v2";
+    const LOCAL_SHARED_KEY = "vm_local_shared_v2";
+
+    let backendMode = "local"; // "firebase" | "local"
+    let auth = null;
+    let db = null;
+    let currentUser = null; // { uid, email, displayName, isAnonymous }
+    let unsubUserDecks = null;
+    let unsubUserStats = null;
+    let unsubSharedDecks = null;
+
+    let state = {
+      activeDeckId: "unit_1_full",
+      decks: [buildUnit1Deck()],
+      stats: {
+        streak: 1,
+        todayCount: 0,
+        lastStudyDate: new Date().toISOString().slice(0, 10)
+      }
+    };
+    let sharedDecks = [];
+
+    // Sicherer localStorage-Wrapper (falls Sandbox blockiert)
+    const memStore = {};
+    function safeGet(key) {
+      try { return window.localStorage.getItem(key); } catch { return memStore[key] || null; }
+    }
+    function safeSet(key, val) {
+      try { window.localStorage.setItem(key, val); } catch { memStore[key] = val; }
+    }
+
+    async function hashPassword(pw) {
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(pw));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch {}
+      // Fallback-Hash
+      let h = 2166136261;
+      for (let i = 0; i < pw.length; i++) {
+        h ^= pw.charCodeAt(i);
+        h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
+      }
+      return "fb_" + (h >>> 0).toString(16);
+    }
+
+    function setSyncBadge(text, dotClass) {
+      const t = document.getElementById("sync-text");
+      const d = document.getElementById("sync-dot");
+      if (t) t.textContent = text;
+      if (d) d.className = "w-1.5 h-1.5 rounded-full " + dotClass;
+    }
+
+    function updateAuthUi() {
+      const avatar = document.getElementById("header-user-avatar");
+      const label = document.getElementById("header-user-label");
+      const curName = document.getElementById("auth-current-name");
+      const curEmail = document.getElementById("auth-current-email");
+      const curUid = document.getElementById("auth-current-uid");
+      const modePill = document.getElementById("auth-mode-pill");
+      const sub = document.getElementById("auth-backend-subtitle");
+      const signoutBtn = document.getElementById("auth-signout-btn");
+
+      sub.textContent = backendMode === "firebase" ? "Firebase Cloud-Sync aktiv" : "Lokal-Konto-Modus (Browser-Speicher)";
+      modePill.textContent = backendMode === "firebase" ? "☁️ Cloud" : "💾 Lokal";
+
+      const name = (currentUser && currentUser.displayName) || (currentUser && currentUser.email ? currentUser.email.split("@")[0] : "Gast");
+      avatar.textContent = name.charAt(0).toUpperCase();
+      label.textContent = name;
+      curName.textContent = name;
+      curEmail.textContent = (currentUser && currentUser.email) ? currentUser.email : "Gast-Sitzung (ohne E-Mail)";
+      curUid.textContent = currentUser ? "Konto-ID: " + currentUser.uid : "";
+      signoutBtn.classList.toggle("hidden", !currentUser || currentUser.isAnonymous);
+    }
+
+    // --- Lokale Persistenz ---
+    function loadLocalUserData(uid) {
+      const raw = safeGet("vm_user_state_" + uid);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
+            state = parsed;
+            return;
+          }
+        } catch {}
+      }
+      state = {
+        activeDeckId: "unit_1_full",
+        decks: [buildUnit1Deck()],
+        stats: { streak: 1, todayCount: 0, lastStudyDate: new Date().toISOString().slice(0, 10) }
+      };
+      saveLocalUserData(uid);
+    }
+
+    function saveLocalUserData(uid) {
+      safeSet("vm_user_state_" + uid, JSON.stringify(state));
+    }
+
+    function loadLocalSharedDecks() {
+      try {
+        const raw = safeGet(LOCAL_SHARED_KEY);
+        sharedDecks = raw ? JSON.parse(raw) : [];
+      } catch {
+        sharedDecks = [];
+      }
+    }
+
+    // --- Vereinheitlichte Speicher-Funktionen ---
+    async function persistDeck(deck) {
+      if (backendMode === "firebase" && db && currentUser) {
+        setSyncBadge("Speichert…", "bg-amber-400");
+        try {
+          const ref = doc(db, "artifacts", appId, "users", currentUser.uid, "decks", deck.id);
+          await setDoc(ref, { id: deck.id, name: deck.name, updatedAt: Date.now(), cards: deck.cards });
+          setSyncBadge("Cloud", "bg-emerald-400");
+        } catch (err) {
+          console.error(err);
+          setSyncBadge("Sync-Fehler", "bg-rose-400");
+        }
+      } else if (currentUser) {
+        saveLocalUserData(currentUser.uid);
+        setSyncBadge("Lokal", "bg-cyan-400");
+      }
+    }
+
+    async function removeDeck(deckId) {
+      if (backendMode === "firebase" && db && currentUser) {
+        try {
+          await deleteDoc(doc(db, "artifacts", appId, "users", currentUser.uid, "decks", deckId));
+        } catch (err) { console.error(err); }
+      } else if (currentUser) {
+        saveLocalUserData(currentUser.uid);
+      }
+    }
+
+    async function persistStats() {
+      if (backendMode === "firebase" && db && currentUser) {
+        try {
+          await setDoc(doc(db, "artifacts", appId, "users", currentUser.uid, "profile", "stats"), state.stats);
+        } catch (err) { console.error(err); }
+      } else if (currentUser) {
+        saveLocalUserData(currentUser.uid);
+      }
+    }
+
+    function detachListeners() {
+      if (unsubUserDecks) { unsubUserDecks(); unsubUserDecks = null; }
+      if (unsubUserStats) { unsubUserStats(); unsubUserStats = null; }
+      if (unsubSharedDecks) { unsubSharedDecks(); unsubSharedDecks = null; }
+    }
+
+    function attachFirebaseListeners(user) {
+      detachListeners();
+      const decksCol = collection(db, "artifacts", appId, "users", user.uid, "decks");
+      unsubUserDecks = onSnapshot(
+        decksCol,
+        async snap => {
+          if (snap.empty) {
+            const def = buildUnit1Deck();
+            state.decks = [def];
+            state.activeDeckId = def.id;
+            await persistDeck(def);
+          } else {
+            const list = [];
+            snap.forEach(d => {
+              const data = d.data();
+              if (data && Array.isArray(data.cards)) list.push(data);
+            });
+            list.sort((a, b) => (a.id === "unit_1_full" ? -1 : (b.updatedAt || 0) - (a.updatedAt || 0)));
+            state.decks = list.length ? list : [buildUnit1Deck()];
+            if (!state.decks.some(d => d.id === state.activeDeckId)) state.activeDeckId = state.decks[0].id;
+          }
+          setSyncBadge("Cloud", "bg-emerald-400");
+          refreshAllViews();
+        },
+        err => {
+          console.error(err);
+          setSyncBadge("Offline", "bg-amber-400");
+        }
+      );
+
+      unsubUserStats = onSnapshot(
+        doc(db, "artifacts", appId, "users", user.uid, "profile", "stats"),
+        snap => {
+          if (snap.exists()) {
+            state.stats = Object.assign(state.stats, snap.data());
+            updateStatsUi();
+          }
+        },
+        err => console.error(err)
+      );
+
+      unsubSharedDecks = onSnapshot(
+        collection(db, "artifacts", appId, "public", "data", "shared_decks"),
+        snap => {
+          const list = [];
+          snap.forEach(d => {
+            const data = d.data();
+            if (data && Array.isArray(data.cards)) list.push(Object.assign({ docId: d.id }, data));
+          });
+          list.sort((a, b) => (b.sharedAt || 0) - (a.sharedAt || 0));
+          sharedDecks = list;
+          renderCommunityDecks();
+        },
+        err => console.error(err)
+      );
+    }
+
+    async function initBackend() {
+      let fbConfig = null;
+      if (CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
+        fbConfig = CUSTOM_FIREBASE_CONFIG;
+      } else if (typeof __firebase_config !== "undefined" && __firebase_config) {
+        try { fbConfig = JSON.parse(__firebase_config); } catch {}
+      }
+
+      if (fbConfig) {
+        try {
+          const app = initializeApp(fbConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+          backendMode = "firebase";
+          setSyncBadge("Verbinde…", "bg-amber-400");
+
+          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          onAuthStateChanged(auth, user => {
+            currentUser = user;
+            updateAuthUi();
+            if (user) attachFirebaseListeners(user);
+            else detachListeners();
+          });
+          return;
+        } catch (err) {
+          console.warn("Firebase-Fallback auf Lokal-Modus:", err);
+        }
+      }
+
+      // Lokal-Konto-Modus
+      backendMode = "local";
+      setSyncBadge("Lokal", "bg-cyan-400");
+      const savedSession = safeGet(LOCAL_SESSION_KEY);
+      if (savedSession) {
+        try { currentUser = JSON.parse(savedSession); } catch {}
+      }
+      if (!currentUser) {
+        currentUser = { uid: "local_guest", email: "", displayName: "Gast", isAnonymous: true };
+      }
+      loadLocalUserData(currentUser.uid);
+      loadLocalSharedDecks();
+      updateAuthUi();
+      refreshAllViews();
+    }
+
+    // =========================================================================
+    // 3. UI-STATE & HILFSFUNKTIONEN
+    // =========================================================================
+    let activeTab = "flashcards";
+    let authModalTab = "login";
+    let fcStatusFilter = "all";
+    let fcCategory = "ALL";
+    let fcDirection = "en-de";
+    let fcMixedMap = {};
+    let fcList = [];
+    let fcIndex = 0;
+    let fcFlipped = false;
+
+    let quizMode = "mc";
+    let quizCategory = "ALL";
+    let quizDirection = "en-de";
+    let quizLength = "10";
+    let quizQueue = [];
+    let quizPos = 0;
+    let quizScore = 0;
+    let quizWrongCards = [];
+    let quizCurrentCard = null;
+    let quizAnswered = false;
+
+    let selectedOcrFile = null;
+    let tesseractPromise = null;
+    const translationCache = new Map();
+
+    let editingCardId = null;
+    let renamingDeckId = null;
+    let confirmCallback = null;
+
+    function getActiveDeck() {
+      return state.decks.find(d => d.id === state.activeDeckId) || state.decks[0];
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, type) {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+      const el = document.createElement("div");
+      const styles = {
+        success: "bg-emerald-950/95 border-emerald-500/45 text-emerald-200",
+        error: "bg-rose-950/95 border-rose-500/45 text-rose-200",
+        info: "bg-slate-900/95 border-indigo-500/45 text-indigo-200"
+      };
+      el.className = "pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold backdrop-blur-md transition-all duration-300 " + (styles[type] || styles.success);
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(-6px)";
+        setTimeout(() => el.remove(), 260);
+      }, 3000);
+    }
+
+    function openConfirm(title, message, onOk) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-message").textContent = message;
+      confirmCallback = onOk;
+      document.getElementById("confirm-modal").classList.remove("hidden");
+    }
+
+    function closeConfirm() {
+      confirmCallback = null;
+      document.getElementById("confirm-modal").classList.add("hidden");
+    }
+
+    function speakText(text, lang) {
+      try {
+        if (!("speechSynthesis" in window)) {
+          showToast("Sprachausgabe nicht verfügbar.", "info");
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text || "").replace(/\.\.\./g, " "));
+        u.lang = lang;
+        u.rate = 0.95;
+        window.speechSynthesis.speak(u);
+      } catch {
+        showToast("Sprachausgabe momentan nicht verfügbar.", "info");
+      }
+    }
+
+    function isCardDue(c) {
+      return !c.dueDate || c.dueDate <= Date.now();
+    }
+
+    function updateStatsUi() {
+      const deck = getActiveDeck();
+      const cards = deck ? deck.cards : [];
+      const learned = cards.filter(c => c.status === "good" || c.status === "easy").length;
+      const due = cards.filter(isCardDue).length;
+      document.getElementById("stat-learned").textContent = `${learned} / ${cards.length}`;
+      document.getElementById("stat-due").textContent = String(due);
+      document.getElementById("stat-streak").textContent = String(state.stats.streak || 1);
+    }
+
+    function recordActivity() {
+      const today = new Date().toISOString().slice(0, 10);
+      if (state.stats.lastStudyDate !== today) {
+        const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        state.stats.streak = state.stats.lastStudyDate === yest ? (state.stats.streak || 1) + 1 : 1;
+        state.stats.todayCount = 1;
+        state.stats.lastStudyDate = today;
+      } else {
+        state.stats.todayCount = (state.stats.todayCount || 0) + 1;
+      }
+      updateStatsUi();
+      persistStats();
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & VIEWS
+    // =========================================================================
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-view").forEach(v => v.classList.add("hidden"));
+      const target = document.getElementById("view-" + tab);
+      if (target) target.classList.remove("hidden");
+
+      document.querySelectorAll(".desktop-tab").forEach(btn => {
+        const active = btn.getAttribute("data-tab") === tab;
+        btn.className = active
+          ? "desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition bg-indigo-600 text-white"
+          : "desktop-tab px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition text-slate-400 hover:text-white";
+      });
+
+      document.querySelectorAll(".mobile-tab").forEach(btn => {
+        const active = btn.getAttribute("data-tab") === tab;
+        btn.className = active
+          ? "mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-indigo-400 bg-indigo-500/15 transition"
+          : "mobile-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 transition";
+      });
+
+      window.scrollTo({ top: 0, behavior: "instant" });
+
+      if (tab === "flashcards") rebuildFlashcardList();
+      if (tab === "quiz") startQuizRound();
+      if (tab === "list") renderCardList();
+      if (tab === "decks") { renderDecksOverview(); renderCommunityDecks(); }
+    }
+
+    function syncDeckDropdowns() {
+      const html = state.decks.map(d =>
+        `<option value="${escapeHtml(d.id)}" ${d.id === state.activeDeckId ? "selected" : ""}>${escapeHtml(d.name)} (${d.cards.length})</option>`
+      ).join("");
+      ["deck-selector", "ocr-target-deck"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+      });
+    }
+
+    function syncCategoryDropdowns() {
+      const deck = getActiveDeck();
+      const cards = deck ? deck.cards : [];
+      const cats = [];
+      cards.forEach(c => { if (c.category && !cats.includes(c.category)) cats.push(c.category); });
+
+      const html = `<option value="ALL">Alle Kategorien (${cards.length})</option>` +
+        cats.map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)} (${cards.filter(c => c.category === cat).length})</option>`).join("");
+
+      ["fc-category-select", "quiz-category-select", "list-category-select"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = html;
+        el.value = cats.includes(prev) ? prev : "ALL";
+      });
+    }
+
+    function refreshAllViews() {
+      syncDeckDropdowns();
+      syncCategoryDropdowns();
+      updateStatsUi();
+      rebuildFlashcardList();
+      renderCardList();
+      renderDecksOverview();
+      renderCommunityDecks();
+    }
+
+    function selectDeck(deckId) {
+      state.activeDeckId = deckId;
+      fcCategory = "ALL";
+      quizCategory = "ALL";
+      fcIndex = 0;
+      fcFlipped = false;
+      refreshAllViews();
+      if (activeTab === "quiz") startQuizRound();
+    }
+
+    // =========================================================================
+    // 5. KARTEIKARTEN & TOUCH-SWIPE
+    // =========================================================================
+    function rebuildFlashcardList() {
+      const deck = getActiveDeck();
+      const all = deck ? deck.cards : [];
+      const catCards = fcCategory === "ALL" ? all : all.filter(c => c.category === fcCategory);
+      const dueCards = catCards.filter(isCardDue);
+      const hardCards = catCards.filter(c => c.status === "again" || c.status === "hard");
+
+      document.getElementById("fc-count-all").textContent = String(catCards.length);
+      document.getElementById("fc-count-due").textContent = String(dueCards.length);
+      document.getElementById("fc-count-hard").textContent = String(hardCards.length);
+
+      if (fcStatusFilter === "due") fcList = dueCards.slice();
+      else if (fcStatusFilter === "hard") fcList = hardCards.slice();
+      else fcList = catCards.slice();
+
+      if (fcIndex >= fcList.length) fcIndex = Math.max(0, fcList.length - 1);
+      renderFlashcard();
+    }
+
+    function isReversed(card) {
+      if (fcDirection === "de-en") return true;
+      if (fcDirection === "en-de") return false;
+      if (fcMixedMap[card.id] === undefined) fcMixedMap[card.id] = Math.random() < 0.5;
+      return fcMixedMap[card.id];
+    }
+
+    function renderFlashcard() {
+      const stage = document.getElementById("fc-stage");
+      const empty = document.getElementById("fc-empty");
+
+      if (fcList.length === 0) {
+        stage.classList.add("hidden");
+        empty.classList.remove("hidden");
+        document.getElementById("fc-progress-label").textContent = "0 / 0";
+        document.getElementById("fc-progress-bar").style.width = "0%";
+        return;
+      }
+
+      stage.classList.remove("hidden");
+      empty.classList.add("hidden");
+
+      const card = fcList[fcIndex];
+      const rev = isReversed(card);
+
+      document.getElementById("fc-front-cat").textContent = card.category || "Allgemein";
+      document.getElementById("fc-back-cat").textContent = card.category || "Allgemein";
+      document.getElementById("fc-front-lang").textContent = rev ? "DEUTSCH" : "ENGLISCH";
+      document.getElementById("fc-back-lang").textContent = rev ? "ENGLISCH" : "DEUTSCH";
+      document.getElementById("fc-front-text").textContent = rev ? card.back : card.front;
+      document.getElementById("fc-back-text").textContent = rev ? card.front : card.back;
+
+      const badge = document.getElementById("fc-interval-badge");
+      const map = {
+        new: ["Neu", "bg-slate-800 text-slate-300"],
+        again: ["Sofort", "bg-rose-500/20 text-rose-300"],
+        hard: ["12 Std.", "bg-amber-500/20 text-amber-300"],
+        good: ["3 Tage", "bg-emerald-500/20 text-emerald-300"],
+        easy: ["7 Tage", "bg-indigo-500/20 text-indigo-300"]
+      };
+      const b = map[card.status] || map.new;
+      badge.textContent = b[0];
+      badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold " + b[1];
+
+      const inner = document.getElementById("fc-card-inner");
+      if (fcFlipped) inner.classList.add("rotate-y-180");
+      else inner.classList.remove("rotate-y-180");
+
+      document.getElementById("fc-progress-label").textContent = `${fcIndex + 1} / ${fcList.length}`;
+      document.getElementById("fc-progress-bar").style.width = Math.round(((fcIndex + 1) / fcList.length) * 100) + "%";
+    }
+
+    function flipCard() { if (fcList.length) { fcFlipped = !fcFlipped; renderFlashcard(); } }
+    function nextCard() { if (fcList.length) { fcFlipped = false; fcIndex = (fcIndex + 1) % fcList.length; renderFlashcard(); } }
+    function prevCard() { if (fcList.length) { fcFlipped = false; fcIndex = (fcIndex - 1 + fcList.length) % fcList.length; renderFlashcard(); } }
+
+    function rateCard(rating) {
+      if (!fcList.length) return;
+      const cur = fcList[fcIndex];
+      const deck = getActiveDeck();
+      const target = deck.cards.find(c => c.id === cur.id);
+      const now = Date.now();
+      if (target) {
+        target.status = rating;
+        target.reps = (target.reps || 0) + 1;
+        if (rating === "again") { target.interval = 0; target.dueDate = now; }
+        else if (rating === "hard") { target.interval = 0.5; target.dueDate = now + 12 * 3600000; }
+        else if (rating === "good") { target.interval = 3; target.dueDate = now + 3 * 86400000; }
+        else if (rating === "easy") { target.interval = 7; target.dueDate = now + 7 * 86400000; }
+        Object.assign(cur, target);
+      }
+      recordActivity();
+      persistDeck(deck);
+      nextCard();
+    }
+
+    // =========================================================================
+    // 6. QUIZ (RUNDENLÄNGE + MULTIPLE CHOICE + SCHREIB-TEST)
+    // =========================================================================
+    function startQuizRound(customCards) {
+      const deck = getActiveDeck();
+      const all = deck ? deck.cards : [];
+      let pool = customCards || (quizCategory === "ALL" ? all.slice() : all.filter(c => c.category === quizCategory));
+      pool = pool.slice().sort(() => Math.random() - 0.5);
+
+      if (!customCards && quizLength !== "ALL") {
+        pool = pool.slice(0, Number(quizLength));
+      }
+
+      quizQueue = pool;
+      quizPos = 0;
+      quizScore = 0;
+      quizWrongCards = [];
+
+      document.getElementById("quiz-summary-box").classList.add("hidden");
+      document.getElementById("quiz-active-box").classList.remove("hidden");
+      renderQuizQuestion();
+    }
+
+    function renderQuizQuestion() {
+      const deck = getActiveDeck();
+      const all = deck ? deck.cards : [];
+      document.getElementById("quiz-feedback").classList.add("hidden");
+      document.getElementById("quiz-type-hint-text").classList.add("hidden");
+      document.getElementById("quiz-score").textContent = String(quizScore);
+      quizAnswered = false;
+
+      if (quizQueue.length === 0 || all.length < 2) {
+        document.getElementById("quiz-question").textContent = "Bitte mindestens 2 Karten in diesem Stapel / dieser Kategorie.";
+        document.getElementById("quiz-mc-container").innerHTML = "";
+        document.getElementById("quiz-type-container").classList.add("hidden");
+        document.getElementById("quiz-round-progress").textContent = "0 / 0";
+        return;
+      }
+
+      if (quizPos >= quizQueue.length) {
+        document.getElementById("quiz-active-box").classList.add("hidden");
+        document.getElementById("quiz-summary-box").classList.remove("hidden");
+        const pct = Math.round((quizScore / quizQueue.length) * 100);
+        document.getElementById("quiz-summary-text").textContent = `Du hast ${quizScore} von ${quizQueue.length} Fragen richtig beantwortet (${pct}%).`;
+        document.getElementById("quiz-summary-retry-wrong").classList.toggle("hidden", quizWrongCards.length === 0);
+        return;
+      }
+
+      quizCurrentCard = quizQueue[quizPos];
+      document.getElementById("quiz-round-progress").textContent = `Frage ${quizPos + 1} / ${quizQueue.length}`;
+
+      const enToDe = quizDirection === "en-de";
+      const qText = enToDe ? quizCurrentCard.front : quizCurrentCard.back;
+      const aText = enToDe ? quizCurrentCard.back : quizCurrentCard.front;
+
+      document.getElementById("quiz-cat-badge").textContent = quizCurrentCard.category || "Allgemein";
+      document.getElementById("quiz-question").textContent = qText;
+
+      const mcBox = document.getElementById("quiz-mc-container");
+      const typeBox = document.getElementById("quiz-type-container");
+
+      if (quizMode === "mc") {
+        mcBox.classList.remove("hidden");
+        typeBox.classList.add("hidden");
+
+        const distractors = all
+          .filter(c => c.id !== quizCurrentCard.id)
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 3)
+          .map(c => (enToDe ? c.back : c.front));
+
+        const opts = [aText, ...distractors].sort(() => Math.random() - 0.5);
+        mcBox.innerHTML = opts.map((opt, idx) => `
+          <button type="button" data-action="quiz-mc-choice" data-correct="${opt === aText ? "1" : "0"}" class="w-full min-h-[50px] text-left px-3.5 py-3 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 text-xs sm:text-sm font-medium text-slate-100 flex items-center gap-3 transition">
+            <span class="w-7 h-7 rounded-lg bg-slate-800 text-cyan-300 font-bold text-xs flex items-center justify-center shrink-0">${String.fromCharCode(65 + idx)}</span>
+            <span class="card-text-wrap leading-snug">${escapeHtml(opt)}</span>
+          </button>
+        `).join("");
+      } else {
+        mcBox.classList.add("hidden");
+        typeBox.classList.remove("hidden");
+        const inp = document.getElementById("quiz-type-input");
+        inp.value = "";
+        inp.disabled = false;
+        inp.focus();
+      }
+    }
+
+    function normalizeStr(s) {
+      return String(s || "").toLowerCase().replace(/[.,!?;:'"„“()]/g, "").replace(/\s+/g, " ").trim();
+    }
+
+    function finalizeQuizAnswer(ok) {
+      const enToDe = quizDirection === "en-de";
+      const correctStr = enToDe ? quizCurrentCard.back : quizCurrentCard.front;
+      const fb = document.getElementById("quiz-feedback");
+      const title = document.getElementById("quiz-feedback-title");
+      const detail = document.getElementById("quiz-feedback-detail");
+
+      fb.classList.remove("hidden");
+      if (ok) {
+        quizScore++;
+        fb.className = "rounded-2xl p-4 border bg-emerald-500/15 border-emerald-500/40 text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        title.textContent = "✓ Richtig!";
+        detail.textContent = "Lösung: " + correctStr;
+      } else {
+        quizWrongCards.push(quizCurrentCard);
+        fb.className = "rounded-2xl p-4 border bg-rose-500/15 border-rose-500/40 text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        title.textContent = "✕ Leider falsch.";
+        detail.textContent = "Richtige Lösung: " + correctStr;
+      }
+      document.getElementById("quiz-score").textContent = String(quizScore);
+      recordActivity();
+    }
+
+    function checkTypedAnswer() {
+      if (quizAnswered || !quizCurrentCard) return;
+      const inp = document.getElementById("quiz-type-input");
+      const val = normalizeStr(inp.value);
+      if (!val) return;
+      quizAnswered = true;
+      inp.disabled = true;
+
+      const full = quizDirection === "en-de" ? quizCurrentCard.back : quizCurrentCard.front;
+      const variants = full.split("/").map(v => normalizeStr(v)).filter(Boolean);
+      const ok = variants.some(v => v === val || (val.length >= 4 && v.includes(val) && val.length >= v.length * 0.72));
+      finalizeQuizAnswer(ok);
+    }
+
+    // =========================================================================
+    // 7. OCR (TESSERACT.JS ON-DEMAND) & ONLINE-ÜBERSETZER (GOOGLE + MYMEMORY)
+    // =========================================================================
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (tesseractPromise) return tesseractPromise;
+      tesseractPromise = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+        s.async = true;
+        s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR-Engine konnte nicht gestartet werden.")));
+        s.onerror = () => { tesseractPromise = null; reject(new Error("OCR-Bibliothek konnte nicht geladen werden.")); };
+        document.head.appendChild(s);
+      });
+      return tesseractPromise;
+    }
+
+    function decodeEntities(str) {
+      const ta = document.createElement("textarea");
+      ta.innerHTML = str;
+      return ta.value;
+    }
+
+    async function translateText(text, sourceLang, targetLang) {
+      const cleaned = String(text || "").trim();
+      if (!cleaned) return "";
+      const key = `${sourceLang}|${targetLang}::${cleaned.toLowerCase()}`;
+      if (translationCache.has(key)) return translationCache.get(key);
+
+      // 1. Google Translate Public Endpoint (schnell & CORS-kompatibel)
+      try {
+        const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(cleaned)}`;
+        const gRes = await fetch(gUrl);
+        if (gRes.ok) {
+          const gData = await gRes.json();
+          if (Array.isArray(gData) && Array.isArray(gData[0])) {
+            const joined = gData[0].map(part => (part && part[0]) ? part[0] : "").join("").trim();
+            if (joined) {
+              translationCache.set(key, joined);
+              return joined;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Google Translate Fallback aktiv:", err);
+      }
+
+      // 2. Fallback: MyMemory API
+      try {
+        const mUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleaned)}&langpair=${encodeURIComponent(sourceLang)}|${encodeURIComponent(targetLang)}`;
+        const mRes = await fetch(mUrl);
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          const tr = mData && mData.responseData && mData.responseData.translatedText;
+          if (tr && !tr.toUpperCase().includes("MYMEMORY WARNING")) {
+            const decoded = decodeEntities(tr.trim());
+            translationCache.set(key, decoded);
+            return decoded;
+          }
+        }
+      } catch (err) {
+        console.warn("MyMemory Fehler:", err);
+      }
+
+      return "";
+    }
+
+    function preprocessImage(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1600;
+          const scale = img.width > maxW ? (maxW / img.width) : (img.width < 1000 ? 1.35 : 1);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const c = g > 140 ? Math.min(255, g * 1.15) : Math.max(0, g * 0.78);
+            d[i] = d[i + 1] = d[i + 2] = c;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(canvas.toDataURL("image/jpeg", 0.92));
+        };
+        img.onerror = () => reject(new Error("Bild konnte nicht gelesen werden."));
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    function createOcrRowHtml(front, back) {
+      return `
+        <div class="ocr-row bg-slate-900/85 p-3 rounded-2xl border border-white/10 space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" class="ocr-front min-h-[42px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" value="${escapeHtml(front)}" placeholder="Englisch / Ausgangstext" />
+            <input type="text" class="ocr-back min-h-[42px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-cyan-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value="${escapeHtml(back)}" placeholder="Übersetzung..." />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" data-action="ocr-translate-row" class="min-h-[36px] px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-600 text-cyan-300 hover:text-white border border-indigo-500/30 text-xs font-bold transition">🌐 Übersetzen</button>
+            <button type="button" data-action="ocr-remove-row" class="min-h-[36px] px-3 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs font-bold transition">✕ Entfernen</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function appendOcrLines(lines) {
+      const box = document.getElementById("ocr-rows-container");
+      const ph = box.querySelector(".ocr-placeholder");
+      if (ph) ph.remove();
+      lines.forEach(line => {
+        let front = line;
+        let back = "";
+        const m = line.match(/^(.+?)\s*(?:->|=|–|-|:|;|\||\t)\s*(.+)$/);
+        if (m) { front = m[1].trim(); back = m[2].trim(); }
+        box.insertAdjacentHTML("beforeend", createOcrRowHtml(front, back));
+      });
+    }
+
+    async function translateAllOcrRows(overwrite) {
+      const rows = Array.from(document.querySelectorAll("#ocr-rows-container .ocr-row"));
+      const [src, tgt] = document.getElementById("ocr-translate-dir").value.split("|");
+      const targets = rows.filter(r => {
+        const f = r.querySelector(".ocr-front").value.trim();
+        const b = r.querySelector(".ocr-back").value.trim();
+        return f && (overwrite || !b);
+      });
+      if (!targets.length) {
+        showToast("Keine offenen Zeilen zum Übersetzen.", "info");
+        return;
+      }
+
+      const btn = document.getElementById("ocr-translate-all-btn");
+      const box = document.getElementById("ocr-translate-progress-box");
+      const txt = document.getElementById("ocr-translate-status-text");
+      const pct = document.getElementById("ocr-translate-status-pct");
+      const bar = document.getElementById("ocr-translate-progress-bar");
+
+      btn.disabled = true;
+      box.classList.remove("hidden");
+
+      let done = 0;
+      let ok = 0;
+      for (const row of targets) {
+        const f = row.querySelector(".ocr-front").value.trim();
+        const bInp = row.querySelector(".ocr-back");
+        txt.textContent = "Übersetze: " + f.slice(0, 30);
+        pct.textContent = `${done} / ${targets.length}`;
+        bar.style.width = Math.round((done / targets.length) * 100) + "%";
+
+        const tr = await translateText(f, src, tgt);
+        if (tr) { bInp.value = tr; ok++; }
+        done++;
+      }
+
+      txt.textContent = `Fertig! ${ok} von ${targets.length} übersetzt.`;
+      pct.textContent = `${targets.length} / ${targets.length}`;
+      bar.style.width = "100%";
+      btn.disabled = false;
+      showToast(ok ? `${ok} Vokabeln übersetzt!` : "Übersetzung nicht erreichbar.", ok ? "success" : "error");
+      setTimeout(() => box.classList.add("hidden"), 2800);
+    }
+
+    async function runOcr() {
+      if (!selectedOcrFile) return;
+      const statusBox = document.getElementById("ocr-status-box");
+      const statusText = document.getElementById("ocr-status-text");
+      const statusPct = document.getElementById("ocr-status-pct");
+      const bar = document.getElementById("ocr-progress-bar");
+      const btn = document.getElementById("ocr-start-btn");
+      const ocrLang = document.getElementById("ocr-lang-select").value;
+
+      statusBox.classList.remove("hidden");
+      btn.disabled = true;
+
+      try {
+        statusText.textContent = "Lade OCR-Engine…";
+        statusPct.textContent = "10%";
+        bar.style.width = "10%";
+
+        const Tesseract = await loadTesseract();
+        statusText.textContent = "Optimiere Foto…";
+        const dataUrl = await preprocessImage(selectedOcrFile);
+
+        const res = await Tesseract.recognize(dataUrl, ocrLang, {
+          logger: m => {
+            if (m.status === "recognizing text") {
+              const p = Math.round(m.progress * 100);
+              statusText.textContent = `Erkenne Text ${p}%…`;
+              statusPct.textContent = p + "%";
+              bar.style.width = p + "%";
+            }
+          }
+        });
+
+        const lines = res.data.text
+          .split("\n")
+          .map(l => l.replace(/^[•·▪►\-–—*0-9.)]+\s*/, "").replace(/\s{2,}/g, " ").trim())
+          .filter(l => l.length >= 2 && /[a-zA-ZäöüÄÖÜß]/.test(l) && !/^(page|seite|unit)\s*\d+$/i.test(l));
+
+        if (!lines.length) {
+          showToast("Kein lesbarer Text erkannt. Bitte schärferes Foto versuchen.", "info");
+        } else {
+          appendOcrLines(lines);
+          if (document.getElementById("ocr-auto-translate-check").checked) {
+            statusText.textContent = "Übersetze Vokabeln…";
+            await translateAllOcrRows(false);
+          } else {
+            showToast(`${lines.length} Zeilen erkannt!`);
+          }
+        }
+      } catch (err) {
+        statusText.textContent = "OCR fehlgeschlagen";
+        showToast(err.message || "Fehler bei der Texterkennung.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 8. KARTENLISTE, STAPEL & COMMUNITY
+    // =========================================================================
+    function renderCardList() {
+      const deck = getActiveDeck();
+      const cards = deck ? deck.cards : [];
+      const cat = document.getElementById("list-category-select").value;
+      const q = document.getElementById("list-search-input").value.toLowerCase().trim();
+      document.getElementById("list-total-count").textContent = String(cards.length);
+
+      const filtered = cards.filter(c => {
+        const mCat = cat === "ALL" || c.category === cat;
+        const mQ = !q || c.front.toLowerCase().includes(q) || c.back.toLowerCase().includes(q) || (c.category && c.category.toLowerCase().includes(q));
+        return mCat && mQ;
+      });
+
+      const box = document.getElementById("card-list-container");
+      if (!filtered.length) {
+        box.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">Keine passenden Karten gefunden.</div>`;
+        return;
+      }
+
+      const stMap = {
+        new: `<span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400">Neu</span>`,
+        again: `<span class="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-300">Nochmal</span>`,
+        hard: `<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300">Schwer</span>`,
+        good: `<span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">Gut</span>`,
+        easy: `<span class="px-2 py-0.5 rounded-full text-[10px] bg-indigo-500/20 text-indigo-300">Leicht</span>`
+      };
+
+      box.innerHTML = filtered.map(c => `
+        <div class="p-3.5 rounded-2xl bg-slate-900/75 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="min-w-0 flex-1 space-y-1">
+            <p class="text-sm font-bold text-white card-text-wrap">${escapeHtml(c.front)}</p>
+            <p class="text-xs text-slate-300 card-text-wrap">${escapeHtml(c.back)}</p>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] bg-indigo-500/15 text-indigo-300">${escapeHtml(c.category || "Allgemein")}</span>
+              ${stMap[c.status] || stMap.new}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+            <button type="button" data-action="list-speak" data-id="${escapeHtml(c.id)}" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white flex items-center justify-center transition" title="Vorlesen">🔊</button>
+            <button type="button" data-action="list-edit" data-id="${escapeHtml(c.id)}" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition" title="Bearbeiten">✏️</button>
+            <button type="button" data-action="list-delete" data-id="${escapeHtml(c.id)}" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 flex items-center justify-center transition" title="Löschen">🗑️</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderDecksOverview() {
+      const box = document.getElementById("decks-overview-list");
+      box.innerHTML = state.decks.map(d => {
+        const active = d.id === state.activeDeckId;
+        const learned = d.cards.filter(c => c.status === "good" || c.status === "easy").length;
+        return `
+          <div class="p-3.5 rounded-2xl border ${active ? "bg-indigo-500/15 border-indigo-400/40" : "bg-slate-900/75 border-white/10"} space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h4 class="text-sm font-bold text-white truncate">${escapeHtml(d.name)}</h4>
+                <p class="text-xs text-slate-400 mt-0.5">${d.cards.length} Karten • ${learned} gelernt</p>
+              </div>
+              ${active ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500 text-white shrink-0">Aktiv</span>` : ""}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${!active ? `<button type="button" data-action="deck-open" data-id="${escapeHtml(d.id)}" class="min-h-[36px] px-3 rounded-xl bg-slate-800 hover:bg-indigo-600 text-xs font-semibold text-white transition">Öffnen</button>` : ""}
+              <button type="button" data-action="deck-share" data-id="${escapeHtml(d.id)}" class="min-h-[36px] px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition">🌐 Teilen</button>
+              <button type="button" data-action="deck-rename" data-id="${escapeHtml(d.id)}" class="min-h-[36px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">✏️</button>
+              ${state.decks.length > 1 ? `<button type="button" data-action="deck-delete" data-id="${escapeHtml(d.id)}" class="min-h-[36px] px-3 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs transition">🗑️</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderCommunityDecks() {
+      const box = document.getElementById("community-decks-list");
+      const q = (document.getElementById("community-search-input")?.value || "").toLowerCase().trim();
+      const filtered = sharedDecks.filter(d =>
+        !q || (d.name || "").toLowerCase().includes(q) || (d.authorName || "").toLowerCase().includes(q)
+      );
+
+      if (!filtered.length) {
+        box.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">Noch keine geteilten Stapel. Teile links deinen ersten Stapel!</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(d => {
+        const dateStr = d.sharedAt ? new Date(d.sharedAt).toLocaleDateString("de-AT") : "";
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-900/75 border border-white/10 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h4 class="text-sm font-bold text-white truncate">${escapeHtml(d.name)}</h4>
+              <p class="text-xs text-slate-400 mt-0.5 truncate">Von <span class="text-indigo-300 font-semibold">${escapeHtml(d.authorName || "Gast")}</span> • ${d.cards.length} Karten ${dateStr ? "• " + dateStr : ""}</p>
+            </div>
+            <button type="button" data-action="community-copy" data-id="${escapeHtml(d.docId)}" class="min-h-[40px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shrink-0 transition">+ Kopieren</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function shareDeck(deckId) {
+      const deck = state.decks.find(d => d.id === deckId);
+      if (!deck || !deck.cards.length) { showToast("Leere Stapel können nicht geteilt werden.", "info"); return; }
+
+      const authorName = (currentUser && currentUser.displayName) || (currentUser && currentUser.email ? currentUser.email.split("@")[0] : "Gast");
+      const payload = {
+        name: deck.name,
+        authorName,
+        authorUid: currentUser ? currentUser.uid : "guest",
+        sharedAt: Date.now(),
+        cards: deck.cards.map(c => ({ front: c.front, back: c.back, category: c.category || "Allgemein" }))
+      };
+
+      if (backendMode === "firebase" && db && currentUser) {
+        try {
+          await addDoc(collection(db, "artifacts", appId, "public", "data", "shared_decks"), payload);
+          showToast(`"${deck.name}" in der Cloud geteilt! 🌐`);
+        } catch (err) {
+          console.error(err);
+          showToast("Teilen fehlgeschlagen.", "error");
+        }
+      } else {
+        payload.docId = "local_sh_" + Date.now();
+        sharedDecks.unshift(payload);
+        safeSet(LOCAL_SHARED_KEY, JSON.stringify(sharedDecks));
+        renderCommunityDecks();
+        showToast(`"${deck.name}" im lokalen Community-Pool geteilt! 🌐`);
+      }
+    }
+
+    // =========================================================================
+    // 9. AUTH-MODAL & EVENT-DELEGATION
+    // =========================================================================
+    function setAuthModalTab(tab) {
+      authModalTab = tab;
+      const form = document.getElementById("auth-form");
+      const info = document.getElementById("auth-info-panel");
+      const nameWrap = document.getElementById("auth-name-wrap");
+      const submitBtn = document.getElementById("auth-submit-btn");
+      document.getElementById("auth-error-msg").classList.add("hidden");
+
+      ["login", "register", "info"].forEach(k => {
+        document.getElementById("auth-tab-" + k).className = k === tab
+          ? "min-h-[40px] rounded-lg text-xs font-bold bg-indigo-600 text-white transition"
+          : "min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+      });
+
+      if (tab === "info") {
+        form.classList.add("hidden");
+        info.classList.remove("hidden");
+      } else {
+        form.classList.remove("hidden");
+        info.classList.add("hidden");
+        nameWrap.classList.toggle("hidden", tab !== "register");
+        submitBtn.textContent = tab === "register" ? "Konto erstellen" : "Mit E-Mail anmelden";
+      }
+    }
+
+    function bindEvents() {
+      // Auth Formular (Firebase oder Lokal)
+      document.getElementById("auth-form").addEventListener("submit", async e => {
+        e.preventDefault();
+        const errBox = document.getElementById("auth-error-msg");
+        errBox.classList.add("hidden");
+
+        const email = document.getElementById("auth-email").value.trim().toLowerCase();
+        const password = document.getElementById("auth-password").value;
+        const name = document.getElementById("auth-name").value.trim();
+
+        if (backendMode === "firebase" && auth) {
+          try {
+            if (authModalTab === "register") {
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
+              if (name) await updateProfile(cred.user, { displayName: name });
+              showToast("Cloud-Konto erstellt! ☁️");
+            } else {
+              await signInWithEmailAndPassword(auth, email, password);
+              showToast("Erfolgreich angemeldet! ☁️");
+            }
+            updateAuthUi();
+            document.getElementById("auth-modal").classList.add("hidden");
+          } catch (err) {
+            errBox.textContent = err.message || "Anmeldung fehlgeschlagen.";
+            errBox.classList.remove("hidden");
+          }
+          return;
+        }
+
+        // Lokal-Konto-Modus
+        let accounts = [];
+        try { accounts = JSON.parse(safeGet(LOCAL_ACCOUNTS_KEY) || "[]"); } catch {}
+        const pwHash = await hashPassword(password);
+
+        if (authModalTab === "register") {
+          if (accounts.some(a => a.email === email)) {
+            errBox.textContent = "Diese E-Mail-Adresse ist lokal bereits registriert.";
+            errBox.classList.remove("hidden");
+            return;
+          }
+          const newAcc = {
+            uid: "loc_" + Date.now(),
+            email,
+            displayName: name || email.split("@")[0],
+            pwHash,
+            isAnonymous: false
+          };
+          accounts.push(newAcc);
+          safeSet(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+          currentUser = { uid: newAcc.uid, email: newAcc.email, displayName: newAcc.displayName, isAnonymous: false };
+          safeSet(LOCAL_SESSION_KEY, JSON.stringify(currentUser));
+          loadLocalUserData(currentUser.uid);
+          updateAuthUi();
+          refreshAllViews();
+          document.getElementById("auth-modal").classList.add("hidden");
+          showToast("Lokales Konto erstellt!");
+        } else {
+          const acc = accounts.find(a => a.email === email && a.pwHash === pwHash);
+          if (!acc) {
+            errBox.textContent = "E-Mail oder Passwort nicht korrekt.";
+            errBox.classList.remove("hidden");
+            return;
+          }
+          currentUser = { uid: acc.uid, email: acc.email, displayName: acc.displayName, isAnonymous: false };
+          safeSet(LOCAL_SESSION_KEY, JSON.stringify(currentUser));
+          loadLocalUserData(currentUser.uid);
+          updateAuthUi();
+          refreshAllViews();
+          document.getElementById("auth-modal").classList.add("hidden");
+          showToast(`Willkommen zurück, ${acc.displayName}!`);
+        }
+      });
+
+      // Zentrale Klick-Delegation
+      document.addEventListener("click", async e => {
+        const tabBtn = e.target.closest("[data-tab]");
+        if (tabBtn) { switchTab(tabBtn.getAttribute("data-tab")); return; }
+
+        const ratingBtn = e.target.closest("[data-rating]");
+        if (ratingBtn) { rateCard(ratingBtn.getAttribute("data-rating")); return; }
+
+        const actionEl = e.target.closest("[data-action]");
+        if (actionEl) {
+          const action = actionEl.getAttribute("data-action");
+          const id = actionEl.getAttribute("data-id");
+
+          switch (action) {
+            case "open-auth":
+              updateAuthUi();
+              setAuthModalTab(currentUser && !currentUser.isAnonymous ? "info" : "login");
+              document.getElementById("auth-modal").classList.remove("hidden");
+              return;
+            case "close-auth": document.getElementById("auth-modal").classList.add("hidden"); return;
+            case "auth-tab-login": setAuthModalTab("login"); return;
+            case "auth-tab-register": setAuthModalTab("register"); return;
+            case "auth-tab-info": setAuthModalTab("info"); return;
+            case "auth-guest":
+              document.getElementById("auth-modal").classList.add("hidden");
+              if (backendMode === "firebase" && auth && !currentUser) await signInAnonymously(auth);
+              return;
+            case "auth-signout":
+              if (backendMode === "firebase" && auth) {
+                await signOut(auth);
+                await signInAnonymously(auth);
+              } else {
+                currentUser = { uid: "local_guest", email: "", displayName: "Gast", isAnonymous: true };
+                safeSet(LOCAL_SESSION_KEY, JSON.stringify(currentUser));
+                loadLocalUserData(currentUser.uid);
+                refreshAllViews();
+              }
+              updateAuthUi();
+              document.getElementById("auth-modal").classList.add("hidden");
+              showToast("Abgemeldet – Gast-Modus aktiv.", "info");
+              return;
+            case "close-confirm": closeConfirm(); return;
+            case "close-edit": editingCardId = null; document.getElementById("edit-modal").classList.add("hidden"); return;
+            case "save-edit": {
+              const f = document.getElementById("edit-front").value.trim();
+              const b = document.getElementById("edit-back").value.trim();
+              const cat = document.getElementById("edit-category").value.trim();
+              if (!f || !b) { showToast("Englisch und Deutsch ausfüllen.", "error"); return; }
+              const deck = getActiveDeck();
+              const c = deck.cards.find(x => x.id === editingCardId);
+              if (c) { c.front = f; c.back = b; c.category = cat || "Allgemein"; persistDeck(deck); refreshAllViews(); showToast("Karte gespeichert."); }
+              editingCardId = null;
+              document.getElementById("edit-modal").classList.add("hidden");
+              return;
+            }
+            case "close-rename-deck": renamingDeckId = null; document.getElementById("rename-deck-modal").classList.add("hidden"); return;
+            case "save-rename-deck": {
+              const name = document.getElementById("rename-deck-input").value.trim();
+              if (!name) return;
+              const d = state.decks.find(x => x.id === renamingDeckId);
+              if (d) { d.name = name; persistDeck(d); refreshAllViews(); showToast("Stapel umbenannt."); }
+              renamingDeckId = null;
+              document.getElementById("rename-deck-modal").classList.add("hidden");
+              return;
+            }
+            case "fc-filter-all":
+            case "fc-filter-due":
+            case "fc-filter-hard": {
+              fcStatusFilter = action.replace("fc-filter-", "");
+              fcIndex = 0; fcFlipped = false;
+              ["all", "due", "hard"].forEach(k => {
+                document.getElementById("fc-status-" + k).className = k === fcStatusFilter
+                  ? "min-h-[38px] rounded-lg text-xs font-semibold bg-indigo-600 text-white transition"
+                  : "min-h-[38px] rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition";
+              });
+              rebuildFlashcardList();
+              return;
+            }
+            case "fc-direction": {
+              const dirs = ["en-de", "de-en", "mixed"];
+              const labels = { "en-de": "EN → DE", "de-en": "DE → EN", "mixed": "Gemischt" };
+              fcDirection = dirs[(dirs.indexOf(fcDirection) + 1) % dirs.length];
+              document.getElementById("fc-dir-label").textContent = labels[fcDirection];
+              fcMixedMap = {}; fcFlipped = false;
+              renderFlashcard();
+              return;
+            }
+            case "fc-shuffle":
+              for (let i = fcList.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [fcList[i], fcList[j]] = [fcList[j], fcList[i]];
+              }
+              fcIndex = 0; fcFlipped = false; renderFlashcard();
+              showToast("Stapel gemischt 🔀");
+              return;
+            case "fc-prev": prevCard(); return;
+            case "fc-next": nextCard(); return;
+            case "fc-flip": flipCard(); return;
+            case "fc-reset-filters":
+              fcCategory = "ALL"; document.getElementById("fc-category-select").value = "ALL";
+              fcStatusFilter = "all"; rebuildFlashcardList();
+              return;
+            case "speak-front":
+              e.stopPropagation();
+              if (fcList[fcIndex]) {
+                const rev = isReversed(fcList[fcIndex]);
+                speakText(rev ? fcList[fcIndex].back : fcList[fcIndex].front, rev ? "de-DE" : "en-US");
+              }
+              return;
+            case "speak-back":
+              e.stopPropagation();
+              if (fcList[fcIndex]) {
+                const rev = isReversed(fcList[fcIndex]);
+                speakText(rev ? fcList[fcIndex].front : fcList[fcIndex].back, rev ? "en-US" : "de-DE");
+              }
+              return;
+            case "quiz-mode-mc":
+              quizMode = "mc";
+              document.getElementById("quiz-btn-mc").className = "min-h-[40px] rounded-lg text-xs font-bold bg-indigo-600 text-white transition";
+              document.getElementById("quiz-btn-type").className = "min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+              startQuizRound();
+              return;
+            case "quiz-mode-type":
+              quizMode = "type";
+              document.getElementById("quiz-btn-type").className = "min-h-[40px] rounded-lg text-xs font-bold bg-indigo-600 text-white transition";
+              document.getElementById("quiz-btn-mc").className = "min-h-[40px] rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+              startQuizRound();
+              return;
+            case "quiz-direction":
+              quizDirection = quizDirection === "en-de" ? "de-en" : "en-de";
+              document.getElementById("quiz-dir-label").textContent = quizDirection === "en-de" ? "EN → DE" : "DE → EN";
+              startQuizRound();
+              return;
+            case "quiz-speak":
+              if (quizCurrentCard) {
+                const en = quizDirection === "en-de";
+                speakText(en ? quizCurrentCard.front : quizCurrentCard.back, en ? "en-US" : "de-DE");
+              }
+              return;
+            case "quiz-mc-choice": {
+              if (quizAnswered) return;
+              quizAnswered = true;
+              const ok = actionEl.getAttribute("data-correct") === "1";
+              document.querySelectorAll("#quiz-mc-container button").forEach(b => {
+                b.disabled = true;
+                if (b.getAttribute("data-correct") === "1") {
+                  b.className = "w-full min-h-[50px] text-left px-3.5 py-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/60 text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-3";
+                } else if (b === actionEl && !ok) {
+                  b.className = "w-full min-h-[50px] text-left px-3.5 py-3 rounded-2xl bg-rose-500/20 border border-rose-500/60 text-xs sm:text-sm font-bold text-rose-200 flex items-center gap-3";
+                } else {
+                  b.classList.add("opacity-40");
+                }
+              });
+              finalizeQuizAnswer(ok);
+              return;
+            }
+            case "quiz-hint":
+              if (quizCurrentCard) {
+                const t = quizDirection === "en-de" ? quizCurrentCard.back : quizCurrentCard.front;
+                const hint = t.split(" ").map(w => w.length <= 2 ? w : w[0] + "_".repeat(Math.min(w.length - 1, 5))).join(" ");
+                const el = document.getElementById("quiz-type-hint-text");
+                el.textContent = "Tipp: " + hint;
+                el.classList.remove("hidden");
+              }
+              return;
+            case "quiz-check": checkTypedAnswer(); return;
+            case "quiz-next": quizPos++; renderQuizQuestion(); return;
+            case "quiz-retry-wrong": startQuizRound(quizWrongCards.slice()); return;
+            case "quiz-restart": startQuizRound(); return;
+            case "ocr-trigger-camera": document.getElementById("ocr-camera-input").click(); return;
+            case "ocr-trigger-gallery": document.getElementById("ocr-gallery-input").click(); return;
+            case "ocr-run": await runOcr(); return;
+            case "ocr-parse-text": {
+              const ta = document.getElementById("raw-text-import");
+              const lines = ta.value.split("\n").map(l => l.trim()).filter(Boolean);
+              if (!lines.length) { showToast("Bitte Text einfügen.", "info"); return; }
+              appendOcrLines(lines);
+              ta.value = "";
+              await translateAllOcrRows(false);
+              return;
+            }
+            case "ocr-translate-all": await translateAllOcrRows(true); return;
+            case "ocr-add-row": {
+              const box = document.getElementById("ocr-rows-container");
+              const ph = box.querySelector(".ocr-placeholder");
+              if (ph) ph.remove();
+              box.insertAdjacentHTML("beforeend", createOcrRowHtml("", ""));
+              return;
+            }
+            case "ocr-translate-row": {
+              const row = actionEl.closest(".ocr-row");
+              const f = row.querySelector(".ocr-front").value.trim();
+              const b = row.querySelector(".ocr-back");
+              if (!f) { showToast("Ausgangstext fehlt.", "info"); return; }
+              const [src, tgt] = document.getElementById("ocr-translate-dir").value.split("|");
+              actionEl.textContent = "⏳";
+              const tr = await translateText(f, src, tgt);
+              actionEl.textContent = "🌐 Übersetzen";
+              if (tr) { b.value = tr; showToast("Übersetzt!"); }
+              else showToast("Übersetzung nicht erreichbar.", "error");
+              return;
+            }
+            case "ocr-remove-row": actionEl.closest(".ocr-row").remove(); return;
+            case "ocr-clear":
+              document.getElementById("ocr-rows-container").innerHTML = `<div class="ocr-placeholder text-center py-10 text-slate-500 text-xs">Noch keine Zeilen vorhanden.</div>`;
+              return;
+            case "ocr-save-all": {
+              const rows = document.querySelectorAll("#ocr-rows-container .ocr-row");
+              const targetDeckId = document.getElementById("ocr-target-deck").value;
+              const deck = state.decks.find(d => d.id === targetDeckId) || getActiveDeck();
+              const cat = document.getElementById("ocr-default-cat").value.trim() || "Gescannt";
+              let count = 0;
+              rows.forEach(r => {
+                const f = r.querySelector(".ocr-front").value.trim();
+                const b = r.querySelector(".ocr-back").value.trim();
+                if (f && b) {
+                  deck.cards.push({ id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), front: f, back: b, category: cat, status: "new", interval: 0, ease: 2.5, reps: 0, dueDate: 0 });
+                  r.remove();
+                  count++;
+                }
+              });
+              if (count) {
+                persistDeck(deck);
+                refreshAllViews();
+                showToast(`${count} Karten in "${deck.name}" gespeichert!`);
+              } else {
+                showToast("Bitte mindestens eine Zeile komplett ausfüllen.", "info");
+              }
+              return;
+            }
+            case "translate-new-card": {
+              const f = document.getElementById("new-card-front").value.trim();
+              const b = document.getElementById("new-card-back");
+              if (!f) { showToast("Bitte englischen Begriff eingeben.", "info"); return; }
+              actionEl.textContent = "⏳";
+              const tr = await translateText(f, "en", "de");
+              actionEl.textContent = "🌐";
+              if (tr) { b.value = tr; showToast("Übersetzung eingefügt!"); }
+              else showToast("Übersetzung nicht erreichbar.", "error");
+              return;
+            }
+            case "add-single-card": {
+              const fEl = document.getElementById("new-card-front");
+              const bEl = document.getElementById("new-card-back");
+              const cEl = document.getElementById("new-card-cat");
+              const f = fEl.value.trim();
+              const b = bEl.value.trim();
+              if (!f || !b) { showToast("Englisch und Deutsch ausfüllen.", "error"); return; }
+              const deck = getActiveDeck();
+              deck.cards.unshift({ id: "c_" + Date.now(), front: f, back: b, category: cEl.value.trim() || "Eigene Vokabeln", status: "new", interval: 0, ease: 2.5, reps: 0, dueDate: 0 });
+              fEl.value = ""; bEl.value = "";
+              persistDeck(deck);
+              refreshAllViews();
+              showToast("Karte hinzugefügt!");
+              return;
+            }
+            case "reset-progress":
+              openConfirm("Fortschritt zurücksetzen?", "Alle Karten im aktiven Stapel werden auf 'Neu' gesetzt.", () => {
+                const deck = getActiveDeck();
+                deck.cards.forEach(c => { c.status = "new"; c.interval = 0; c.reps = 0; c.dueDate = 0; });
+                persistDeck(deck);
+                refreshAllViews();
+                showToast("Fortschritt zurückgesetzt.", "info");
+              });
+              return;
+            case "list-speak": {
+              const c = getActiveDeck().cards.find(x => x.id === id);
+              if (c) speakText(c.front, "en-US");
+              return;
+            }
+            case "list-edit": {
+              const c = getActiveDeck().cards.find(x => x.id === id);
+              if (c) {
+                editingCardId = id;
+                document.getElementById("edit-front").value = c.front;
+                document.getElementById("edit-back").value = c.back;
+                document.getElementById("edit-category").value = c.category || "";
+                document.getElementById("edit-modal").classList.remove("hidden");
+              }
+              return;
+            }
+            case "list-delete": {
+              const deck = getActiveDeck();
+              deck.cards = deck.cards.filter(x => x.id !== id);
+              persistDeck(deck);
+              refreshAllViews();
+              showToast("Karte gelöscht.", "info");
+              return;
+            }
+            case "create-deck": {
+              const inp = document.getElementById("new-deck-name");
+              const name = inp.value.trim();
+              if (!name) { showToast("Bitte Stapelnamen eingeben.", "error"); return; }
+              const nd = { id: "deck_" + Date.now(), name, updatedAt: Date.now(), cards: [] };
+              state.decks.push(nd);
+              inp.value = "";
+              persistDeck(nd);
+              selectDeck(nd.id);
+              showToast(`Stapel "${name}" erstellt!`);
+              return;
+            }
+            case "deck-open": selectDeck(id); switchTab("flashcards"); return;
+            case "deck-share": await shareDeck(id); return;
+            case "deck-rename": {
+              const d = state.decks.find(x => x.id === id);
+              if (d) {
+                renamingDeckId = id;
+                document.getElementById("rename-deck-input").value = d.name;
+                document.getElementById("rename-deck-modal").classList.remove("hidden");
+              }
+              return;
+            }
+            case "deck-delete":
+              if (state.decks.length <= 1) return;
+              openConfirm("Stapel löschen?", "Dieser Stapel wird dauerhaft entfernt.", () => {
+                state.decks = state.decks.filter(d => d.id !== id);
+                removeDeck(id);
+                if (state.activeDeckId === id) state.activeDeckId = state.decks[0].id;
+                selectDeck(state.activeDeckId);
+                showToast("Stapel gelöscht.", "info");
+              });
+              return;
+            case "community-copy": {
+              const sd = sharedDecks.find(x => x.docId === id);
+              if (!sd) return;
+              const copy = {
+                id: "deck_" + Date.now(),
+                name: sd.name,
+                updatedAt: Date.now(),
+                cards: sd.cards.map((c, idx) => ({
+                  id: "cp_" + Date.now() + "_" + idx,
+                  front: c.front, back: c.back, category: c.category || "Allgemein",
+                  status: "new", interval: 0, ease: 2.5, reps: 0, dueDate: 0
+                }))
+              };
+              state.decks.push(copy);
+              persistDeck(copy);
+              selectDeck(copy.id);
+              showToast(`"${sd.name}" in deine Stapel kopiert!`);
+              return;
+            }
+            case "export-json": {
+              const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "vokabelmaster_backup_" + new Date().toISOString().slice(0, 10) + ".json";
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(url);
+              showToast("JSON-Backup gespeichert!");
+              return;
+            }
+            case "trigger-import-file": document.getElementById("import-json-file").click(); return;
+            case "restore-unit1":
+              openConfirm("Unit 1 (96 Karten) wiederherstellen?", "Der komplette Unit-1-Stapel wird neu geladen.", () => {
+                const fresh = buildUnit1Deck();
+                const idx = state.decks.findIndex(d => d.id === "unit_1_full");
+                if (idx >= 0) state.decks[idx] = fresh;
+                else state.decks.unshift(fresh);
+                persistDeck(fresh);
+                selectDeck("unit_1_full");
+                showToast("Alle 96 Karten aus Unit 1 wiederhergestellt!");
+              });
+              return;
+          }
+        }
+
+        if (e.target.closest("#fc-flip-trigger")) {
+          flipCard();
+        }
+      });
+
+      // Touch-Swipe auf der Karteikarte (Links = Weiter, Rechts = Zurück)
+      let touchStartX = 0;
+      let touchStartY = 0;
+      const flipEl = document.getElementById("fc-flip-trigger");
+      flipEl.addEventListener("touchstart", e => {
+        touchStartX = e.changedTouches[0].clientX;
+        touchStartY = e.changedTouches[0].clientY;
+      }, { passive: true });
+      flipEl.addEventListener("touchend", e => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) nextCard();
+          else prevCard();
+        }
+      }, { passive: true });
+
+      document.getElementById("confirm-ok-btn").addEventListener("click", () => {
+        const cb = confirmCallback;
+        closeConfirm();
+        if (typeof cb === "function") cb();
+      });
+
+      document.getElementById("deck-selector").addEventListener("change", e => selectDeck(e.target.value));
+      document.getElementById("fc-category-select").addEventListener("change", e => { fcCategory = e.target.value; fcIndex = 0; fcFlipped = false; rebuildFlashcardList(); });
+      document.getElementById("quiz-category-select").addEventListener("change", e => { quizCategory = e.target.value; startQuizRound(); });
+      document.getElementById("quiz-length-select").addEventListener("change", e => { quizLength = e.target.value; startQuizRound(); });
+      document.getElementById("list-category-select").addEventListener("change", renderCardList);
+      document.getElementById("list-search-input").addEventListener("input", renderCardList);
+      document.getElementById("community-search-input").addEventListener("input", renderCommunityDecks);
+      document.getElementById("quiz-type-input").addEventListener("keydown", e => { if (e.key === "Enter") checkTypedAnswer(); });
+
+      // OCR Inputs & Drag/Drop
+      const handleOcrFile = file => {
+        if (!file) return;
+        selectedOcrFile = file;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          document.getElementById("ocr-preview-img").src = ev.target.result;
+          document.getElementById("ocr-preview-box").classList.remove("hidden");
+        };
+        reader.readAsDataURL(file);
+      };
+      document.getElementById("ocr-camera-input").addEventListener("change", e => handleOcrFile(e.target.files[0]));
+      document.getElementById("ocr-gallery-input").addEventListener("change", e => handleOcrFile(e.target.files[0]));
+      const dz = document.getElementById("ocr-dropzone");
+      dz.addEventListener("click", () => document.getElementById("ocr-gallery-input").click());
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("border-cyan-400"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("border-cyan-400"));
+      dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("border-cyan-400"); handleOcrFile(e.dataTransfer.files[0]); });
+
+      // JSON Import
+      document.getElementById("import-json-file").addEventListener("change", e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.decks) && parsed.decks.length) {
+              state.decks = parsed.decks;
+              state.decks.forEach(d => persistDeck(d));
+              selectDeck(state.decks[0].id);
+              showToast("JSON-Backup importiert!");
+            } else { showToast("Ungültiges Backup-Format.", "error"); }
+          } catch { showToast("Fehler beim Lesen der Datei.", "error"); }
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+      });
+
+      // Tastaturkürzel am PC
+      document.addEventListener("keydown", e => {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (activeTab !== "flashcards") return;
+        if (e.code === "Space") { e.preventDefault(); flipCard(); }
+        else if (e.key === "ArrowRight") nextCard();
+        else if (e.key === "ArrowLeft") prevCard();
+        else if (e.key === "1") rateCard("again");
+        else if (e.key === "2") rateCard("hard");
+        else if (e.key === "3") rateCard("good");
+        else if (e.key === "4") rateCard("easy");
+        else if (e.key.toLowerCase() === "s" && fcList[fcIndex]) {
+          const rev = isReversed(fcList[fcIndex]);
+          const showBack = fcFlipped ? !rev : rev;
+          speakText(showBack ? fcList[fcIndex].back : fcList[fcIndex].front, showBack ? "de-DE" : "en-US");
+        }
+      });
+    }
+
+    bindEvents();
+    refreshAllViews();
+    initBackend();
+  </script>
+</body>
+</html>
