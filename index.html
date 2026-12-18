@@ -971,9 +971,22 @@
 
       <!-- Tab 3: Text / Excel Paste -->
       <div id="imp-panel-text" class="hidden space-y-3">
-        <textarea id="imp-text-input" rows="4" class="apple-input text-xs" placeholder="Eine Vokabel pro Zeile (z. B. aus Excel oder mit ' - ' / ';' getrennt):&#10;apple;der Apfel&#10;to verify - überprüfen"></textarea>
-        <button id="btn-parse-text" type="button" class="apple-btn apple-btn-primary w-full py-2 text-xs">Text auswerten</button>
+        <textarea id="imp-text-input" rows="5" class="apple-input text-xs" placeholder="Vokabelpaare ODER reine Wortlisten (ein Eintrag pro Zeile, z. B.):&#10;Brand loyalty;&#10;to offer warranties;&#10;apple;der Apfel"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <select id="imp-text-dir" aria-label="Übersetzungsrichtung" class="apple-input text-xs py-1.5 w-auto flex-1 min-w-[170px]">
+            <option value="foreign-to-de">Englisch → Deutsch</option>
+            <option value="de-to-foreign">Deutsch → Englisch</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs font-medium cursor-pointer select-none" style="color: var(--text-secondary);">
+            <input id="imp-auto-translate" type="checkbox" checked class="w-4 h-4 accent-blue-600 rounded" />
+            <span>Auto-Übersetzung</span>
+          </label>
+        </div>
+        <button id="btn-parse-text" type="button" class="apple-btn apple-btn-primary w-full py-2 text-xs">Text auswerten &amp; übersetzen</button>
       </div>
+
+      <!-- Shared Import / Translation Status -->
+      <div id="imp-status-box" class="hidden p-3 rounded-2xl text-xs font-semibold" style="background: var(--accent-soft); color: var(--text-primary);"></div>
 
       <!-- Import Preview -->
       <div id="imp-preview-box" class="hidden p-4 rounded-2xl border space-y-3" style="border-color: var(--accent); background: var(--accent-soft);">
@@ -999,7 +1012,7 @@
           </div>
         </div>
         <div id="imp-preview-author" class="text-xs font-semibold" style="color: var(--text-secondary);"></div>
-        <div id="imp-preview-cards" class="space-y-1.5 text-xs max-h-40 overflow-y-auto"></div>
+        <div id="imp-preview-cards" class="space-y-1.5 text-xs max-h-56 overflow-y-auto pr-0.5"></div>
         <button id="btn-confirm-import" type="button" class="apple-btn apple-btn-primary w-full py-2.5">✅ Stapel importieren</button>
       </div>
     </div>
@@ -2544,10 +2557,16 @@
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); showToast(successMsg); }
-      catch (e) { showToast("Bitte manuell kopieren."); }
+      try {
+        document.execCommand("copy");
+        showToast(successMsg);
+      } catch (e) {
+        showToast("Bitte manuell kopieren.");
+      }
       ta.remove();
     }
+
+    let importTranslateSeq = 0;
 
     function openModal(id) {
       const el = document.getElementById(id);
@@ -2557,7 +2576,10 @@
     function closeModal(id) {
       const el = document.getElementById(id);
       if (el) el.classList.remove("is-open");
-      if (id === "modal-import") stopQrScanner();
+      if (id === "modal-import") {
+        importTranslateSeq += 1;
+        stopQrScanner();
+      }
     }
 
     function getActiveDeck() {
@@ -4457,14 +4479,17 @@
       ctx.font = "600 22px Inter, sans-serif";
       ctx.fillText(`${lang.name} · ${deck.cards.length} Karten${partSuffix} · VokabelMaster Pro`, out.width / 2, 922);
 
-      const link = document.createElement("a");
-      link.download = `${deck.title.replace(/[^a-z0-9äöüß_-]+/gi, "_")}_QR.png`;
-      link.href = out.toDataURL("image/png");
-      link.click();
-      showToast("HD QR-Code (PNG) gespeichert!");
+      const safeName = (deck.title || "stapel").replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g, "_");
+      const a = document.createElement("a");
+      a.href = out.toDataURL("image/png");
+      a.download = `${safeName}_QR${state.exportQrPayloads.length > 1 ? `_Teil${state.exportQrPartIdx + 1}` : ""}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("📷 QR-Code als PNG gespeichert!");
     }
 
-    function triggerDownload(content, filename, mimeType) {
+    function downloadDeckFile(content, filename, mimeType) {
       const blob = new Blob([content], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -4476,24 +4501,85 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    function exportDeckAsJson(deckId) {
+      const deck = state.decks.find(d => d.id === deckId);
+      if (!deck) return;
+      const author = (document.getElementById("export-author-input")?.value || deck.author || "").trim();
+      const payload = {
+        lang: deck.lang || "en",
+        title: deck.title || "Stapel",
+        author,
+        cards: (deck.cards || []).map(c => ({ term: c.term, translation: c.translation, hint: c.hint || "" }))
+      };
+      const safeName = (deck.title || "stapel").replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g, "_");
+      downloadDeckFile(JSON.stringify(payload, null, 2), `${safeName}.json`, "application/json");
+      showToast("⬇️ JSON-Datei heruntergeladen!");
+    }
+
+    function exportDeckAsCsv(deckId) {
+      const deck = state.decks.find(d => d.id === deckId);
+      if (!deck) return;
+      const esc = v => `"${String(v || "").replace(/"/g, '""')}"`;
+      const lines = ["Fremdwort;Deutsch;Hinweis"];
+      (deck.cards || []).forEach(c => {
+        lines.push(`${esc(c.term)};${esc(c.translation)};${esc(c.hint || "")}`);
+      });
+      const safeName = (deck.title || "stapel").replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g, "_");
+      downloadDeckFile("\uFEFF" + lines.join("\r\n"), `${safeName}.csv`, "text/csv;charset=utf-8");
+      showToast("📊 CSV-Datei heruntergeladen!");
+    }
+
     // =========================================================================
-    // 14. IMPORTIEREN (LIVE-QR-SCANNER, FOTO-QR, LINK, DATEI, TEXT)
+    // 14. IMPORT / QR-SCANNER & AUTO-ÜBERSETZUNG FÜR TEXT-/DATEI-LISTEN
     // =========================================================================
-    function switchImportTab(tab) {
-      if (tab !== "qr") stopQrScanner();
-      document.querySelectorAll(".imp-tab").forEach(btn => btn.classList.toggle("is-active", btn.dataset.imptab === tab));
+    function switchImportTab(tabName) {
+      if (tabName !== "qr") stopQrScanner();
+      document.querySelectorAll(".imp-tab").forEach(btn => {
+        btn.classList.toggle("is-active", btn.dataset.imptab === tabName);
+      });
       ["qr", "code", "file", "text"].forEach(t => {
-        document.getElementById(`imp-panel-${t}`).classList.toggle("hidden", t !== tab);
+        const panel = document.getElementById(`imp-panel-${t}`);
+        if (panel) panel.classList.toggle("hidden", t !== tabName);
       });
     }
 
+    function setImportStatus(msg, isError = false) {
+      const el = document.getElementById("imp-status-box");
+      if (!el) return;
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+        return;
+      }
+      el.classList.remove("hidden");
+      el.textContent = msg;
+      el.style.background = isError ? "rgba(255,59,48,0.14)" : "var(--accent-soft)";
+      el.style.color = isError ? "var(--danger)" : "var(--text-primary)";
+    }
+
+    function updateImportTextDirUi(langId) {
+      const lang = LANGUAGES[langId] || LANGUAGES[state.activeLangId] || LANGUAGES.en;
+      const sel = document.getElementById("imp-text-dir");
+      if (!sel) return;
+      const prev = sel.value === "de-to-foreign" ? "de-to-foreign" : "foreign-to-de";
+      sel.innerHTML = `
+        <option value="foreign-to-de">${escapeHtml(lang.name)} → Deutsch</option>
+        <option value="de-to-foreign">Deutsch → ${escapeHtml(lang.name)}</option>
+      `;
+      sel.value = prev;
+    }
+
     function openImportModal(defaultLang = null, defaultTab = "qr") {
+      const targetLang = LANGUAGES[defaultLang] ? defaultLang : (state.activeLangId || "en");
+      importTranslateSeq += 1;
       state.importDraft = null;
       state.qrMultiCollector = null;
+      setImportStatus("");
       document.getElementById("imp-preview-box").classList.add("hidden");
       document.getElementById("imp-code-input").value = "";
       document.getElementById("imp-text-input").value = "";
-      document.getElementById("imp-preview-lang").value = defaultLang || state.activeLangId || "en";
+      document.getElementById("imp-preview-lang").value = targetLang;
+      updateImportTextDirUi(targetLang);
       switchImportTab(defaultTab);
       openModal("modal-import");
     }
@@ -4518,24 +4604,24 @@
           author: String(parsed.author || ""),
           cards: parsed.cards
             .map(c => ({
-              term: String(c.term || c.front || c.en || "").trim(),
-              translation: String(c.translation || c.back || c.de || "").trim(),
-              hint: String(c.hint || c.category || "").trim()
+              term: String(c.term ?? c.front ?? c.en ?? "").trim(),
+              translation: String(c.translation ?? c.back ?? c.de ?? "").trim(),
+              hint: String(c.hint ?? c.category ?? c.cat ?? "").trim()
             }))
             .filter(c => c.term && c.translation)
         };
       }
-      // Simple Array of card objects
-      if (Array.isArray(parsed)) {
+      // Plain Array of card objects
+      if (Array.isArray(parsed) && parsed.length && typeof parsed[0] === "object" && parsed[0] !== null) {
         return {
           lang: state.activeLangId || "en",
           title: fallbackTitle,
           author: "",
           cards: parsed
             .map(c => ({
-              term: String(c.term || c.front || c.en || "").trim(),
-              translation: String(c.translation || c.back || c.de || "").trim(),
-              hint: String(c.hint || c.category || "").trim()
+              term: String(c.term ?? c.front ?? c.en ?? "").trim(),
+              translation: String(c.translation ?? c.back ?? c.de ?? "").trim(),
+              hint: String(c.hint ?? c.category ?? c.cat ?? "").trim()
             }))
             .filter(c => c.term && c.translation)
         };
@@ -4543,84 +4629,185 @@
       return null;
     }
 
-    async function decodeImportString(raw) {
-      const cleaned = String(raw || "").trim();
-      if (!cleaned) throw new Error("Eingabe ist leer.");
+    async function decodeImportString(rawStr) {
+      const s = String(rawStr || "").trim();
+      if (!s) throw new Error("Eingabe ist leer.");
 
-      // Multi-QR Part: VM2P:<batchId>:<part>/<total>:<encoded>
-      const multiMatch = cleaned.match(/^VM2P:([^:]+):(\d+)\/(\d+):(.+)$/);
+      // Multi-QR-Chunk: VM2P:<batchId>:<part>/<total>:<compressedPayload>
+      const multiMatch = s.match(/^VM2P:([a-z0-9]+):(\d+)\/(\d+):(.+)$/i);
       if (multiMatch) {
-        const [, batchId, partStr, totalStr, enc] = multiMatch;
-        const part = Number(partStr);
+        const [, batchId, partNumStr, totalStr, payload] = multiMatch;
+        const partNum = Number(partNumStr);
         const total = Number(totalStr);
-        const json = await decompressStringCompact(enc);
-        const chunkDeck = normalizeDeckObject(JSON.parse(json));
-        if (!chunkDeck) throw new Error("Ungültiger QR-Teil.");
-
-        if (!state.qrMultiCollector || state.qrMultiCollector.batchId !== batchId) {
-          state.qrMultiCollector = { batchId, total, parts: {}, meta: chunkDeck };
+        if (!partNum || !total || partNum > total) {
+          throw new Error("Ungültiger Multi-QR-Teil.");
         }
-        state.qrMultiCollector.parts[part] = chunkDeck.cards;
-        const got = Object.keys(state.qrMultiCollector.parts).length;
+        if (!state.qrMultiCollector || state.qrMultiCollector.batchId !== batchId || state.qrMultiCollector.total !== total) {
+          state.qrMultiCollector = { batchId, total, parts: {}, lang: "en", title: "Importierter Stapel", author: "" };
+        }
+        const chunkJson = await decompressStringCompact(payload);
+        const chunkDeck = normalizeDeckObject(JSON.parse(chunkJson));
+        if (!chunkDeck) throw new Error("Multi-QR-Teil konnte nicht gelesen werden.");
 
-        if (got < total) {
+        state.qrMultiCollector.parts[partNum] = chunkDeck.cards;
+        state.qrMultiCollector.lang = chunkDeck.lang;
+        state.qrMultiCollector.title = chunkDeck.title;
+        state.qrMultiCollector.author = chunkDeck.author;
+
+        const have = Object.keys(state.qrMultiCollector.parts).length;
+        if (have < total) {
+          const msg = `📦 Teil ${partNum}/${total} gescannt (${have}/${total}) – bitte nächsten QR-Code scannen…`;
+          const qrStatus = document.getElementById("qr-status-msg");
+          if (qrStatus) qrStatus.textContent = msg;
+          setImportStatus(msg);
           playSound("good");
-          const msg = `✅ Teil ${part}/${total} gescannt (${got} von ${total}) – zeige jetzt den nächsten QR-Teil!`;
-          document.getElementById("qr-status-msg").textContent = msg;
-          showToast(msg);
-          return null; // Wait for remaining parts
+          showToast(`Teil ${have}/${total} erfasst!`);
+          return null;
         }
 
-        const mergedCards = [];
+        const allCards = [];
         for (let i = 1; i <= total; i++) {
-          mergedCards.push(...(state.qrMultiCollector.parts[i] || []));
+          if (Array.isArray(state.qrMultiCollector.parts[i])) {
+            allCards.push(...state.qrMultiCollector.parts[i]);
+          }
         }
-        const finalDeck = { ...state.qrMultiCollector.meta, cards: mergedCards };
+        const merged = {
+          lang: state.qrMultiCollector.lang,
+          title: state.qrMultiCollector.title,
+          author: state.qrMultiCollector.author,
+          cards: allCards
+        };
         state.qrMultiCollector = null;
-        return finalDeck;
+        setImportStatus("");
+        return merged;
       }
 
-      // Extract token from #import= URL or VM1:/VM2: prefix
-      let token = cleaned;
-      const hashIdx = token.indexOf("#import=");
-      if (hashIdx !== -1) token = token.slice(hashIdx + 8);
-      if (token.startsWith("VM1:") || token.startsWith("VM2:")) token = token.slice(4);
-      token = token.trim();
+      // Link mit #import=... oder Präfix VM2:/VM1:
+      let token = s;
+      const hashIdx = s.indexOf("#import=");
+      if (hashIdx !== -1) {
+        token = s.slice(hashIdx + "#import=".length).trim();
+      } else if (s.startsWith("import=")) {
+        token = s.slice("import=".length).trim();
+      } else if (s.startsWith("VM2:") || s.startsWith("VM1:")) {
+        token = s.slice(4).trim();
+      }
 
+      // Direktes JSON
       if (token.startsWith("{") || token.startsWith("[")) {
         const deck = normalizeDeckObject(JSON.parse(token));
-        if (deck && deck.cards.length) return deck;
+        if (!deck || !deck.cards.length) throw new Error("Keine gültigen Karten im JSON gefunden.");
+        return deck;
       }
 
-      const decompressed = await decompressStringCompact(token);
-      const parsed = JSON.parse(decompressed);
-      const deck = normalizeDeckObject(parsed);
-      if (!deck || !deck.cards.length) throw new Error("Keine gültigen Vokabeln im Code gefunden.");
+      // Komprimiertes VM2/LZString/Base64 Token
+      const jsonStr = await decompressStringCompact(token);
+      if (!jsonStr) throw new Error("Code konnte nicht entpackt werden.");
+      const deck = normalizeDeckObject(JSON.parse(jsonStr));
+      if (!deck || !deck.cards.length) throw new Error("Keine gültigen Karten im Code gefunden.");
       return deck;
     }
 
-    function parseDelimitedText(text, fallbackTitle = "Importierter Stapel") {
+    function parseDelimitedText(text, fallbackTitle = "Importierter Stapel", options = {}) {
+      const langId = LANGUAGES[options.langId] ? options.langId : (state.activeLangId || "en");
+      const direction = options.direction === "de-to-foreign" ? "de-to-foreign" : "foreign-to-de";
+      const allowSingle = !!options.allowSingle;
       const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const stripQ = s => String(s || "").trim().replace(/^"|"$/g, "").replace(/""/g, '"').trim();
+      const stripBullet = s => s.replace(/^(?:[•▪◦·*]+\s+|\d+[.)]\s+|[-–—]\s+)/, "").trim();
+
       const cards = [];
       for (let i = 0; i < lines.length; i++) {
-        let line = lines[i];
+        // Entfernt Aufzählungszeichen vorne sowie überflüssige Trennzeichen (; , Tab) am Zeilenende
+        let line = stripBullet(lines[i]).replace(/[;,\t]+$/g, "").trim();
+        if (!line) continue;
+
         let parts = null;
         if (line.includes("\t")) parts = line.split("\t");
         else if (line.includes(";")) parts = line.split(";");
         else if (/\s+[-–—=]\s+/.test(line)) parts = line.split(/\s+[-–—=]\s+/);
-        else if (line.includes(",")) parts = line.split(",");
+        else if (line.includes(",")) {
+          const commaParts = line.split(",");
+          const looksLikeLatinDict = langId === "la" && commaParts.length === 2 && /\b(m|f|n|adj|adv|indecl)\.?$/i.test(commaParts[1].trim());
+          if (!looksLikeLatinDict) parts = commaParts;
+        }
 
         if (parts && parts.length >= 2) {
-          const stripQ = s => s.trim().replace(/^"|"$/g, "").replace(/""/g, '"').trim();
           const term = stripQ(parts[0]);
           const translation = stripQ(parts[1]);
           const hint = parts[2] ? stripQ(parts.slice(2).join(" ")) : "";
-          if (i === 0 && /^(term|front|fremdwort|vokabel|englisch)$/i.test(term)) continue;
-          if (term && translation) cards.push({ term, translation, hint });
+          if (i === 0 && /^(term|front|fremdwort|vokabel|englisch|latein|italienisch|französisch|spanisch|japanisch)$/i.test(term)) continue;
+          if (term && translation) {
+            cards.push({ term, translation, hint });
+            continue;
+          }
+          const solo = term || translation;
+          if (allowSingle && solo) {
+            cards.push(direction === "de-to-foreign"
+              ? { term: "", translation: solo, hint }
+              : { term: solo, translation: "", hint });
+          }
+        } else if (allowSingle) {
+          const solo = stripQ(parts ? parts[0] : line);
+          if (i === 0 && /^(term|front|fremdwort|vokabel|englisch|deutsch|latein|italienisch|französisch|spanisch|japanisch)$/i.test(solo)) continue;
+          if (solo) {
+            cards.push(direction === "de-to-foreign"
+              ? { term: "", translation: solo, hint: "" }
+              : { term: solo, translation: "", hint: "" });
+          }
         }
       }
       if (!cards.length) return null;
-      return { lang: state.activeLangId || "en", title: fallbackTitle, author: "", cards };
+      return { lang: langId, title: fallbackTitle, author: "", cards };
+    }
+
+    async function translateDraftCardsIfNeeded(draft, direction = "foreign-to-de") {
+      if (!draft || !Array.isArray(draft.cards)) return { ok: 0, failed: 0, total: 0, cancelled: false };
+      const langId = LANGUAGES[draft.lang] ? draft.lang : (state.activeLangId || "en");
+      const lang = LANGUAGES[langId] || LANGUAGES.en;
+      const missing = draft.cards.filter(c =>
+        direction === "de-to-foreign" ? (!c.term && c.translation) : (c.term && !c.translation)
+      );
+      if (!missing.length) return { ok: 0, failed: 0, total: 0, cancelled: false };
+
+      const seq = ++importTranslateSeq;
+      const srcLang = direction === "de-to-foreign" ? "de" : langId;
+      const tgtLang = direction === "de-to-foreign" ? langId : "de";
+
+      let done = 0;
+      let ok = 0;
+      let failed = 0;
+      let cursor = 0;
+      const concurrency = 3;
+
+      setImportStatus(`⏳ Übersetze ${missing.length} Begriffe (${direction === "de-to-foreign" ? `Deutsch → ${lang.name}` : `${lang.name} → Deutsch`})…`);
+
+      async function worker() {
+        while (cursor < missing.length) {
+          if (seq !== importTranslateSeq) return;
+          const card = missing[cursor++];
+          const query = direction === "de-to-foreign" ? card.translation : card.term;
+          const res = await translateWordAuto(query, srcLang, tgtLang);
+          if (seq !== importTranslateSeq) return;
+          if (res.text) {
+            if (direction === "de-to-foreign") {
+              card.term = res.text;
+              if (tgtLang === "ja" && res.romaji && !card.hint) card.hint = res.romaji;
+            } else {
+              card.translation = res.text;
+            }
+            ok += 1;
+          } else {
+            failed += 1;
+          }
+          done += 1;
+          setImportStatus(`⏳ Übersetze ${done}/${missing.length}: ${query.slice(0, 32)}…`);
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.min(concurrency, missing.length) }, worker));
+      if (seq !== importTranslateSeq) return { ok, failed, total: missing.length, cancelled: true };
+      return { ok, failed, total: missing.length, cancelled: false };
     }
 
     function showImportPreview(draft) {
@@ -4631,12 +4818,15 @@
       document.getElementById("imp-preview-title").value = draft.title || "Importierter Stapel";
       document.getElementById("imp-preview-lang").value = LANGUAGES[draft.lang] ? draft.lang : (state.activeLangId || "en");
       document.getElementById("imp-preview-author").textContent = draft.author ? `Autor / Lehrer: ${draft.author}` : "";
-      document.getElementById("imp-preview-cards").innerHTML = draft.cards.slice(0, 12).map(c => `
-        <div class="flex justify-between gap-2 px-2.5 py-1.5 rounded-xl" style="background: var(--surface-solid);">
-          <span class="font-bold truncate">${escapeHtml(c.term)}</span>
-          <span class="truncate" style="color: var(--text-secondary);">${escapeHtml(c.translation)}</span>
+
+      const renderLimit = draft.cards.length <= 60 ? draft.cards.length : 25;
+      document.getElementById("imp-preview-cards").innerHTML = draft.cards.slice(0, renderLimit).map((c, idx) => `
+        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px] gap-1.5 items-center px-2 py-1.5 rounded-xl" style="background: var(--surface-solid);">
+          <input type="text" data-imp-idx="${idx}" data-imp-field="term" value="${escapeHtml(c.term)}" placeholder="Fremdwort" class="imp-preview-inp apple-input text-xs py-1.5 px-2 font-semibold" />
+          <input type="text" data-imp-idx="${idx}" data-imp-field="translation" value="${escapeHtml(c.translation)}" placeholder="Übersetzung fehlt…" class="imp-preview-inp apple-input text-xs py-1.5 px-2" />
+          <button type="button" data-imp-del="${idx}" class="w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center border-0 bg-transparent cursor-pointer hover:bg-red-500/15" style="color: var(--danger);" title="Zeile entfernen">✕</button>
         </div>
-      `).join("") + (draft.cards.length > 12 ? `<div class="text-center opacity-70 pt-1">… und ${draft.cards.length - 12} weitere Karten</div>` : "");
+      `).join("") + (draft.cards.length > renderLimit ? `<div class="text-center opacity-70 pt-1">… und ${draft.cards.length - renderLimit} weitere Karten</div>` : "");
     }
 
     function stopQrScanner() {
@@ -5318,33 +5508,37 @@
         if (card) {
           card[inp.dataset.field] = inp.value.trim();
           persistAll();
+          showToast("Änderung gespeichert.");
         }
       });
       document.getElementById("list-cards-container").addEventListener("click", e => {
-        const spk = e.target.closest("[data-card-speak]");
-        if (spk) {
-          const deck = getActiveDeck();
-          const card = deck?.cards.find(c => c.id === spk.dataset.cardSpeak);
-          const lang = LANGUAGES[state.activeLangId] || LANGUAGES.en;
-          if (card) speakText(card.term, lang.tts);
+        const deck = getActiveDeck();
+        if (!deck) return;
+        const speakBtn = e.target.closest("[data-card-speak]");
+        if (speakBtn) {
+          const card = deck.cards.find(c => c.id === speakBtn.dataset.cardSpeak);
+          if (card) speakText(card.term, (LANGUAGES[deck.lang] || LANGUAGES.en).tts);
           return;
         }
-        const del = e.target.closest("[data-card-del]");
-        if (del) {
-          const deck = getActiveDeck();
-          if (!deck) return;
-          deck.cards = deck.cards.filter(c => c.id !== del.dataset.cardDel);
+        const delBtn = e.target.closest("[data-card-del]");
+        if (delBtn) {
+          deck.cards = deck.cards.filter(c => c.id !== delBtn.dataset.cardDel);
           persistAll();
           renderListMode();
-          showToast("Karte gelöscht.");
+          showToast("Karte entfernt.");
         }
       });
 
-      // Export Modal Controls
-      document.getElementById("export-author-input").addEventListener("input", () => {
+      // Export / Teilen Controls
+      let exportRefreshTimer = null;
+      document.getElementById("export-author-input").addEventListener("input", e => {
         const deck = state.decks.find(d => d.id === state.exportDeckId);
-        if (deck) { deck.author = document.getElementById("export-author-input").value.trim(); persistAll(); }
-        refreshExportOutputs();
+        if (deck) {
+          deck.author = e.target.value;
+          persistAll();
+        }
+        clearTimeout(exportRefreshTimer);
+        exportRefreshTimer = setTimeout(refreshExportOutputs, 220);
       });
       document.getElementById("export-no-hints").addEventListener("change", refreshExportOutputs);
       document.getElementById("export-qr-box").addEventListener("click", openQrFullscreen);
@@ -5353,40 +5547,25 @@
       document.getElementById("btn-copy-export-link").addEventListener("click", () => {
         copyTextFallback(document.getElementById("export-link-output").value, "🔗 Schüler-Link kopiert!");
       });
-      const stepQrPart = delta => {
-        if (state.exportQrPayloads.length <= 1) return;
-        state.exportQrPartIdx = (state.exportQrPartIdx + delta + state.exportQrPayloads.length) % state.exportQrPayloads.length;
+      const stepExportQr = delta => {
+        const total = state.exportQrPayloads.length;
+        if (total <= 1) return;
+        state.exportQrPartIdx = (state.exportQrPartIdx + delta + total) % total;
         renderExportQrPart();
       };
-      document.getElementById("btn-qr-prev").addEventListener("click", () => stepQrPart(-1));
-      document.getElementById("btn-qr-next").addEventListener("click", () => stepQrPart(1));
-      document.getElementById("btn-qr-fs-prev").addEventListener("click", () => stepQrPart(-1));
-      document.getElementById("btn-qr-fs-next").addEventListener("click", () => stepQrPart(1));
+      document.getElementById("btn-qr-prev").addEventListener("click", () => stepExportQr(-1));
+      document.getElementById("btn-qr-next").addEventListener("click", () => stepExportQr(1));
+      document.getElementById("btn-qr-fs-prev").addEventListener("click", () => stepExportQr(-1));
+      document.getElementById("btn-qr-fs-next").addEventListener("click", () => stepExportQr(1));
+      document.getElementById("btn-download-json").addEventListener("click", () => exportDeckAsJson(state.exportDeckId));
+      document.getElementById("btn-download-csv").addEventListener("click", () => exportDeckAsCsv(state.exportDeckId));
 
-      document.getElementById("btn-download-json").addEventListener("click", () => {
-        const deck = state.decks.find(d => d.id === state.exportDeckId);
-        if (!deck) return;
-        const clean = {
-          title: deck.title,
-          lang: deck.lang,
-          author: deck.author || "",
-          cards: deck.cards.map(c => ({ term: c.term, translation: c.translation, hint: c.hint || "" }))
-        };
-        triggerDownload(JSON.stringify(clean, null, 2), `${deck.title.replace(/[^a-z0-9äöüß_-]+/gi, "_")}.json`, "application/json;charset=utf-8");
-        showToast("JSON-Datei heruntergeladen!");
-      });
-      document.getElementById("btn-download-csv").addEventListener("click", () => {
-        const deck = state.decks.find(d => d.id === state.exportDeckId);
-        if (!deck) return;
-        const esc = s => `"${String(s || "").replace(/"/g, '""')}"`;
-        const rows = ["Fremdwort;Übersetzung;Hinweis", ...deck.cards.map(c => `${esc(c.term)};${esc(c.translation)};${esc(c.hint)}`)];
-        triggerDownload("\uFEFF" + rows.join("\r\n"), `${deck.title.replace(/[^a-z0-9äöüß_-]+/gi, "_")}.csv`, "text/csv;charset=utf-8");
-        showToast("CSV-Datei für Excel heruntergeladen!");
-      });
-
-      // Import Modal Controls
+      // Import Modal Controls (Tabs, QR-Scanner & Link/Code)
       document.querySelectorAll(".imp-tab").forEach(btn => {
         btn.addEventListener("click", () => switchImportTab(btn.dataset.imptab));
+      });
+      document.getElementById("imp-preview-lang").addEventListener("change", e => {
+        updateImportTextDirUi(e.target.value);
       });
       document.getElementById("btn-qr-start").addEventListener("click", startQrScanner);
       document.getElementById("qr-file-input").addEventListener("change", e => {
@@ -5394,32 +5573,97 @@
         e.target.value = "";
       });
       document.getElementById("btn-parse-code").addEventListener("click", async () => {
+        const raw = document.getElementById("imp-code-input").value.trim();
+        if (!raw) { showToast("Bitte einen Link oder VM-Code einfügen."); return; }
         try {
-          const draft = await decodeImportString(document.getElementById("imp-code-input").value);
-          if (draft) { showImportPreview(draft); playSound("good"); }
+          const draft = await decodeImportString(raw);
+          if (draft) {
+            setImportStatus("");
+            showImportPreview(draft);
+            playSound("good");
+          }
         } catch (err) {
-          showToast(err.message || "Ungültiger Link oder Code.");
+          setImportStatus(`Code konnte nicht gelesen werden: ${err.message}`, true);
+          showToast("Ungültiger Link oder Code.");
         }
       });
-      document.getElementById("btn-parse-text").addEventListener("click", () => {
-        const draft = parseDelimitedText(document.getElementById("imp-text-input").value, "Eingefügter Stapel");
-        if (draft) { showImportPreview(draft); playSound("good"); }
-        else showToast("Keine Vokabelpaare erkannt (mit ; oder - trennen).");
+
+      document.getElementById("btn-parse-text").addEventListener("click", async () => {
+        const btn = document.getElementById("btn-parse-text");
+        const autoTranslate = document.getElementById("imp-auto-translate").checked;
+        const direction = document.getElementById("imp-text-dir").value;
+        const targetLang = state.activeLangId || "en";
+        const draft = parseDelimitedText(document.getElementById("imp-text-input").value, "Eingefügter Stapel", {
+          langId: targetLang,
+          direction,
+          allowSingle: autoTranslate
+        });
+        if (!draft) {
+          setImportStatus("");
+          showToast(autoTranslate ? "Keine Wörter erkannt." : "Keine Vokabelpaare erkannt (mit ; oder - trennen).");
+          return;
+        }
+
+        if (autoTranslate) {
+          btn.disabled = true;
+          btn.textContent = "⏳ Übersetze…";
+          const res = await translateDraftCardsIfNeeded(draft, direction);
+          btn.disabled = false;
+          btn.textContent = "Text auswerten & übersetzen";
+          if (res.cancelled) return;
+          if (res.total > 0) {
+            if (res.failed === 0) {
+              setImportStatus(`✅ ${res.ok} Begriffe automatisch übersetzt – prüfe sie unten und klicke auf „Stapel importieren“.`);
+            } else {
+              setImportStatus(`⚠️ ${res.ok} von ${res.total} automatisch übersetzt (${res.failed} bitte kurz manuell ergänzen).`, res.ok === 0);
+            }
+          } else {
+            setImportStatus("");
+          }
+        } else {
+          setImportStatus("");
+        }
+
+        showImportPreview(draft);
+        playSound("good");
       });
 
-      const handleImportFile = file => {
+      const handleImportFile = async file => {
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = async () => {
           const content = String(reader.result || "");
           const baseName = file.name.replace(/\.(json|csv|txt)$/i, "");
+          const autoTranslate = document.getElementById("imp-auto-translate")?.checked ?? true;
+          const direction = document.getElementById("imp-text-dir")?.value || "foreign-to-de";
           let draft = null;
           if (/\.json$/i.test(file.name) || content.trim().startsWith("{") || content.trim().startsWith("[")) {
             try { draft = normalizeDeckObject(JSON.parse(content), baseName); } catch (e) {}
           }
-          if (!draft) draft = parseDelimitedText(content, baseName);
-          if (draft) { showImportPreview(draft); playSound("good"); }
-          else showToast("Datei konnte nicht als Vokabelstapel gelesen werden.");
+          if (!draft) {
+            draft = parseDelimitedText(content, baseName, {
+              langId: state.activeLangId || "en",
+              direction,
+              allowSingle: autoTranslate
+            });
+          }
+          if (draft) {
+            if (autoTranslate) {
+              const res = await translateDraftCardsIfNeeded(draft, direction);
+              if (res.cancelled) return;
+              if (res.total > 0) {
+                setImportStatus(res.failed === 0
+                  ? `✅ ${res.ok} Begriffe aus der Datei automatisch übersetzt.`
+                  : `⚠️ ${res.ok} von ${res.total} übersetzt (${res.failed} bitte manuell ergänzen).`, res.ok === 0);
+              } else {
+                setImportStatus("");
+              }
+            }
+            showImportPreview(draft);
+            playSound("good");
+          } else {
+            showToast("Datei konnte nicht als Vokabelstapel gelesen werden.");
+          }
         };
         reader.readAsText(file, "UTF-8");
       };
@@ -5436,22 +5680,48 @@
         if (e.dataTransfer.files?.[0]) handleImportFile(e.dataTransfer.files[0]);
       });
 
+      document.getElementById("imp-preview-cards").addEventListener("input", e => {
+        const inp = e.target.closest(".imp-preview-inp");
+        if (!inp || !state.importDraft) return;
+        const idx = Number(inp.dataset.impIdx);
+        if (state.importDraft.cards[idx]) {
+          state.importDraft.cards[idx][inp.dataset.impField] = inp.value;
+        }
+      });
+      document.getElementById("imp-preview-cards").addEventListener("click", e => {
+        const del = e.target.closest("[data-imp-del]");
+        if (!del || !state.importDraft) return;
+        state.importDraft.cards.splice(Number(del.dataset.impDel), 1);
+        if (!state.importDraft.cards.length) {
+          document.getElementById("imp-preview-box").classList.add("hidden");
+        } else {
+          showImportPreview(state.importDraft);
+        }
+      });
+
       document.getElementById("btn-confirm-import").addEventListener("click", () => {
         if (!state.importDraft || !state.importDraft.cards.length) return;
         const lang = document.getElementById("imp-preview-lang").value;
         const title = document.getElementById("imp-preview-title").value.trim() || state.importDraft.title;
+        const validCards = state.importDraft.cards
+          .map(c => ({
+            id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            term: String(c.term || "").trim(),
+            translation: String(c.translation || "").trim(),
+            hint: String(c.hint || "").trim(),
+            level: 0
+          }))
+          .filter(c => c.term && c.translation);
+        if (!validCards.length) {
+          showToast("Bitte mindestens ein vollständiges Vokabelpaar ausfüllen.");
+          return;
+        }
         const newDeck = {
           id: "deck_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           lang,
           title,
           author: state.importDraft.author || "",
-          cards: state.importDraft.cards.map(c => ({
-            id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-            term: c.term,
-            translation: c.translation,
-            hint: c.hint || "",
-            level: 0
-          }))
+          cards: validCards
         };
         state.decks.unshift(newDeck);
         persistAll();
